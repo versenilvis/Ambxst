@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 Singleton {
     id: root
@@ -18,141 +17,154 @@ Singleton {
 
     signal deviceConnected(string address, string name)
     signal deviceDisconnected(string address, string name)
-    
+
     readonly property list<BluetoothDevice> devices: []
-    
-    // cached sorted device list
     property list<var> friendlyDeviceList: []
-    
-    // Queue for batching updateInfo calls
-    property var pendingInfoUpdates: []
-    property bool isProcessingInfoQueue: false
 
     function updateFriendlyList() {
         friendlyDeviceList = [...devices].sort((a, b) => {
-            // Connected devices first
             if (a.connected && !b.connected) return -1;
             if (!a.connected && b.connected) return 1;
-            // Then paired devices
             if (a.paired && !b.paired) return -1;
             if (!a.paired && b.paired) return 1;
-            // Then by name
             return (a.name || "").localeCompare(b.name || "");
         });
     }
 
-    // Batch process info updates with delay between each
-    function queueInfoUpdate(device: BluetoothDevice) {
-        if (pendingInfoUpdates.indexOf(device) === -1) {
-            pendingInfoUpdates.push(device);
+    function applyBluetoothState(btState) {
+        if (!btState) return;
+        root.enabled = btState.enabled === true;
+        root.discovering = btState.discovering === true;
+
+        const incoming = Array.isArray(btState.devices) ? btState.devices : [];
+        const rDevices = root.devices;
+
+        // remove devices no longer present
+        const toRemove = rDevices.filter(rd => !incoming.find(d => d.address === rd.address));
+        for (const dev of toRemove) {
+            const idx = rDevices.indexOf(dev);
+            if (idx >= 0) {
+                rDevices.splice(idx, 1);
+                dev.destroy();
+            }
         }
-        if (!isProcessingInfoQueue) {
-            processNextInfoUpdate();
+
+        // add or update devices from daemon snapshot
+        const currentConnected = [];
+        for (const item of incoming) {
+            if (!item || !item.address) continue;
+            let dev = rDevices.find(d => d.address === item.address);
+            if (!dev) {
+                dev = deviceComp.createObject(root, {
+                    address: item.address,
+                    name: item.name || "Unknown"
+                });
+                rDevices.push(dev);
+            }
+            dev.name = item.name || "Unknown";
+            dev.icon = item.icon || "bluetooth";
+            dev.paired = item.paired === true;
+            dev.connected = item.connected === true;
+            dev.trusted = item.trusted === true;
+            dev.battery = (typeof item.battery === "number") ? item.battery : -1;
+            dev.connecting = false;
+
+            if (dev.connected) {
+                currentConnected.push({ address: dev.address, name: dev.name });
+            }
+        }
+
+        root.connectedDeviceList = currentConnected;
+        root.connectedDevices = currentConnected.length;
+        root.connected = currentConnected.length > 0;
+
+        const currentAddrs = currentConnected.map(d => d.address);
+        if (!root.initialCheckDone) {
+            root.initialCheckDone = true;
+            root.knownConnectedAddresses = currentAddrs;
+        } else {
+            const prevAddrs = root.knownConnectedAddresses || [];
+            for (const dev of currentConnected) {
+                if (!prevAddrs.includes(dev.address)) {
+                    root.deviceConnected(dev.address, dev.name);
+                }
+            }
+            for (const addr of prevAddrs) {
+                if (!currentAddrs.includes(addr)) {
+                    const prevDev = rDevices.find(d => d.address === addr);
+                    root.deviceDisconnected(addr, prevDev ? prevDev.name : "");
+                }
+            }
+            root.knownConnectedAddresses = currentAddrs;
+        }
+
+        root.updateFriendlyList();
+    }
+
+    Connections {
+        target: DaemonClient
+        ignoreUnknownSignals: true
+        function onBluetoothStateReceived(data) {
+            root.applyBluetoothState(data);
+        }
+        function onDaemonConnectedChanged() {
+            if (DaemonClient.daemonConnected) {
+                DaemonClient.sendCommand({ type: "get_bluetooth" });
+            }
         }
     }
 
-    function processNextInfoUpdate() {
-        if (pendingInfoUpdates.length === 0) {
-            isProcessingInfoQueue = false;
-            updateFriendlyList();
-            return;
-        }
-        
-        isProcessingInfoQueue = true;
-        const device = pendingInfoUpdates.shift();
-        if (device) {
-            device.updateInfo();
-        }
-        // Process next after a small delay
-        infoQueueTimer.restart();
-    }
-
-    Timer {
-        id: infoQueueTimer
-        interval: 50  // 50ms between each info request
-        running: false
-        repeat: false
-        onTriggered: root.processNextInfoUpdate()
-    }
-
-    // Control functions
+    // control functions delegated to ambxst-daemon (event-driven bluez zbus)
     function toggle() {
         setEnabled(!enabled);
     }
 
     function setEnabled(value: bool) {
-        toggleProcess.command = ["bluetoothctl", "power", value ? "on" : "off"];
-        toggleProcess.running = true;
+        DaemonClient.sendCommand({ type: "bluetooth_action", action: "power", enabled: value });
     }
 
     function startDiscovery() {
         if (enabled) {
             discovering = true;
-            scanProcess.command = ["bluetoothctl", "scan", "on"];
-            scanProcess.running = true;
-            // Stop scanning after 15 seconds
+            DaemonClient.sendCommand({ type: "bluetooth_action", action: "scan_on" });
             scanTimer.restart();
         }
     }
 
     function stopDiscovery() {
         discovering = false;
-        stopScanProcess.command = ["bluetoothctl", "scan", "off"];
-        stopScanProcess.running = true;
+        DaemonClient.sendCommand({ type: "bluetooth_action", action: "scan_off" });
         scanTimer.stop();
     }
 
     function connectDevice(address: string) {
-        connectProcess.command = ["bluetoothctl", "connect", address];
-        connectProcess.running = true;
+        DaemonClient.sendCommand({ type: "bluetooth_action", action: "connect", address: address });
     }
 
     function disconnectDevice(address: string) {
-        disconnectProcess.command = ["bluetoothctl", "disconnect", address];
-        disconnectProcess.running = true;
+        DaemonClient.sendCommand({ type: "bluetooth_action", action: "disconnect", address: address });
     }
 
     function pairDevice(address: string) {
-        pairProcess.command = ["bluetoothctl", "pair", address];
-        pairProcess.running = true;
+        DaemonClient.sendCommand({ type: "bluetooth_action", action: "pair", address: address });
     }
 
     function trustDevice(address: string) {
-        trustProcess.command = ["bluetoothctl", "trust", address];
-        trustProcess.running = true;
+        DaemonClient.sendCommand({ type: "bluetooth_action", action: "trust", address: address, enabled: true });
     }
 
     function removeDevice(address: string) {
-        removeProcess.command = ["bluetoothctl", "remove", address];
-        removeProcess.running = true;
+        DaemonClient.sendCommand({ type: "bluetooth_action", action: "remove", address: address });
     }
 
     function updateStatus() {
-        checkPowerProcess.running = true;
-    }
-
-    function checkConnected() {
-        if (root.enabled && !checkConnectedProcess.running) {
-            checkConnectedProcess.running = true;
+        if (DaemonClient && DaemonClient.daemonConnected) {
+            DaemonClient.sendCommand({ type: "get_bluetooth" });
         }
     }
 
-    // Timers
-    Timer {
-        id: updateTimer
-        interval: 5000
-        running: root.enabled
-        repeat: true
-        onTriggered: root.updateDevices()
-    }
-
-    Timer {
-        id: connectedTimer
-        interval: 2000
-        running: root.enabled
-        repeat: true
-        onTriggered: root.checkConnected()
-    }
+    function checkConnected() {}
+    function updateDevices() { updateStatus(); }
 
     Timer {
         id: scanTimer
@@ -162,223 +174,6 @@ Singleton {
         onTriggered: root.stopDiscovery()
     }
 
-    // Processes
-    Process {
-        id: toggleProcess
-        running: false
-        onExited: {
-            root.updateStatus();
-            if (root.enabled) {
-                root.updateDevices();
-            }
-        }
-    }
-
-    Process {
-        id: scanProcess
-        running: false
-        onExited: root.updateDevices()
-    }
-
-    Process {
-        id: stopScanProcess
-        running: false
-    }
-
-    Process {
-        id: connectProcess
-        running: false
-        onExited: {
-            root.checkConnected();
-            root.updateDevices();
-        }
-    }
-
-    Process {
-        id: disconnectProcess
-        running: false
-        onExited: {
-            root.checkConnected();
-            root.updateDevices();
-        }
-    }
-
-    Process {
-        id: pairProcess
-        running: false
-        onExited: root.updateDevices()
-    }
-
-    Process {
-        id: trustProcess
-        running: false
-    }
-
-    Process {
-        id: removeProcess
-        running: false
-        onExited: root.updateDevices()
-    }
-
-    Process {
-        id: checkPowerProcess
-        command: ["bash", "-c", "bluetoothctl show | grep 'Powered:' | awk '{print $2}'"]
-        running: false
-        stdout: SplitParser {
-            onRead: (data) => {
-                const output = data ? data.trim() : "";
-                root.enabled = output === "yes";
-                
-                if (root.enabled) {
-                    root.checkConnected();
-                    root.updateDevices();
-                } else {
-                    root.connected = false;
-                    root.connectedDevices = 0;
-                    root.connectedDeviceList = [];
-                    root.knownConnectedAddresses = [];
-                    root.discovering = false;
-                }
-            }
-        }
-    }
-
-    Process {
-        id: checkConnectedProcess
-        command: ["bluetoothctl", "devices", "Connected"]
-        running: false
-        property string buffer: ""
-        environment: ({
-            LANG: "C",
-            LC_ALL: "C"
-        })
-        stdout: SplitParser {
-            onRead: data => {
-                checkConnectedProcess.buffer += data + "\n";
-            }
-        }
-        onExited: (exitCode, exitStatus) => {
-            const text = checkConnectedProcess.buffer;
-            checkConnectedProcess.buffer = "";
-
-            if (exitCode !== 0)
-                return;
-
-            const lines = text.trim().split("\n").filter(l => l.startsWith("Device "));
-            const currentList = lines.map(line => {
-                const parts = line.split(" ");
-                return {
-                    address: parts[1] || "",
-                    name: parts.slice(2).join(" ") || "Unknown"
-                };
-            }).filter(d => d.address !== "");
-
-            root.connectedDeviceList = currentList;
-            root.connectedDevices = currentList.length;
-            root.connected = currentList.length > 0;
-
-            const currentAddrs = currentList.map(d => d.address);
-
-            // sync connected flag to individual device objects
-            for (const device of root.devices) {
-                device.connected = currentAddrs.includes(device.address);
-            }
-
-            if (!root.initialCheckDone) {
-                root.initialCheckDone = true;
-                root.knownConnectedAddresses = currentAddrs;
-                return;
-            }
-
-            const prevAddrs = root.knownConnectedAddresses || [];
-
-            for (const dev of currentList) {
-                if (!prevAddrs.includes(dev.address)) {
-                    root.deviceConnected(dev.address, dev.name);
-                    root.updateDevices();
-                }
-            }
-
-            for (const addr of prevAddrs) {
-                if (!currentAddrs.includes(addr)) {
-                    const prevDev = (root.devices || []).find(d => d.address === addr);
-                    const name = prevDev ? prevDev.name : "";
-                    root.deviceDisconnected(addr, name);
-                    root.updateDevices();
-                }
-            }
-
-            root.knownConnectedAddresses = currentAddrs;
-        }
-    }
-
-    function updateDevices() {
-        getDevicesProcess.running = true;
-    }
-
-    Process {
-        id: getDevicesProcess
-        command: ["bash", "-c", "bluetoothctl devices"]
-        running: false
-        property string buffer: ""
-        environment: ({
-            LANG: "C",
-            LC_ALL: "C"
-        })
-        stdout: SplitParser {
-            onRead: data => {
-                getDevicesProcess.buffer += data + "\n";
-            }
-        }
-        onExited: (exitCode, exitStatus) => {
-            const text = getDevicesProcess.buffer;
-            getDevicesProcess.buffer = "";
-            
-            const deviceLines = text.trim().split("\n").filter(l => l.startsWith("Device "));
-            const deviceAddresses = deviceLines.map(line => {
-                const parts = line.split(" ");
-                return {
-                    address: parts[1] || "",
-                    name: parts.slice(2).join(" ") || "Unknown"
-                };
-            }).filter(d => d.address);
-
-            // Update existing devices and add new ones
-            const rDevices = root.devices;
-            
-            // Remove devices that no longer exist
-            const toRemove = rDevices.filter(rd => !deviceAddresses.find(d => d.address === rd.address));
-            for (const device of toRemove) {
-                const idx = rDevices.indexOf(device);
-                if (idx >= 0) {
-                    rDevices.splice(idx, 1);
-                    device.destroy();
-                }
-            }
-            
-            // Add or update devices
-            for (const deviceData of deviceAddresses) {
-                const existing = rDevices.find(d => d.address === deviceData.address);
-                if (existing) {
-                    existing.name = deviceData.name;
-                    root.queueInfoUpdate(existing);
-                } else {
-                    const newDevice = deviceComp.createObject(root, {
-                        address: deviceData.address,
-                        name: deviceData.name
-                    });
-                    rDevices.push(newDevice);
-                    root.queueInfoUpdate(newDevice);
-                }
-            }
-            
-            // If no devices to update, just refresh the list
-            if (deviceAddresses.length === 0) {
-                root.updateFriendlyList();
-            }
-        }
-    }
-
     Component {
         id: deviceComp
         BluetoothDevice {}
@@ -386,6 +181,5 @@ Singleton {
 
     Component.onCompleted: {
         updateStatus();
-        updateDevices();
     }
 }

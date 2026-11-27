@@ -10,6 +10,7 @@ mod network;
 mod file_search;
 mod power_profile;
 mod emoji;
+mod bluetooth;
 
 use std::sync::{Arc, Mutex};
 use std::path::Path;
@@ -35,6 +36,8 @@ enum ClientCommand {
     GetDesktop,
     #[serde(rename = "get_resources")]
     GetResources,
+    #[serde(rename = "set_resources_active")]
+    SetResourcesActive { active: bool },
     #[serde(rename = "init_clipboard")]
     InitClipboard {
         #[serde(default)]
@@ -76,6 +79,20 @@ enum ClientCommand {
     GetPowerProfile,
     #[serde(rename = "set_power_profile")]
     SetPowerProfile { profile: String },
+    #[serde(rename = "get_bluetooth")]
+    GetBluetooth,
+    #[serde(rename = "get_network")]
+    GetNetwork,
+    #[serde(rename = "rescan_wifi")]
+    RescanWifi,
+    #[serde(rename = "bluetooth_action")]
+    BluetoothAction {
+        action: String,
+        #[serde(default)]
+        address: Option<String>,
+        #[serde(default)]
+        enabled: Option<bool>,
+    },
     #[serde(rename = "colorpicker")]
     Colorpicker,
     #[serde(rename = "ocr")]
@@ -100,6 +117,7 @@ struct AppState {
     file_searcher: file_search::FileSearcher,
     emoji_mgr: Arc<emoji::EmojiManager>,
     power_mgr: Arc<power_profile::PowerProfileManager>,
+    resources_active: bool,
 }
 
 type SharedState = Arc<Mutex<AppState>>;
@@ -212,6 +230,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         file_searcher: file_search::FileSearcher::new(),
         emoji_mgr: emoji_mgr.clone(),
         power_mgr: power_mgr.clone(),
+        resources_active: false,
     }));
 
     init_clipboard_if_needed(&state, None, None);
@@ -239,14 +258,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let desktop_watcher = Arc::new(desktop_watcher);
 
-    // spawn resource monitor loop
+    // spawn resource monitor loop (on-demand when a UI consumer is visible)
     let state_clone = state.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(2));
         loop {
             interval.tick().await;
             let mut s = state_clone.lock().unwrap();
-            
+            if !s.resources_active || s.clients.is_empty() {
+                continue;
+            }
+
             // default monitor root partition /
             let stats = s.sys_monitor.get_stats(&["/".to_string()]);
             let event = ServerEvent {
@@ -286,6 +308,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(async move {
         if let Err(e) = power_profile::monitor_power_profiles(power_tx).await {
             eprintln!("Power profile monitor error: {}", e);
+        }
+    });
+
+    let (bt_tx, mut bt_rx) = tokio::sync::mpsc::channel(32);
+    let state_clone = state.clone();
+    tokio::spawn(async move {
+        while let Some(msg) = bt_rx.recv().await {
+            let mut s = state_clone.lock().unwrap();
+            broadcast_message(&mut s.clients, msg);
+        }
+    });
+
+    tokio::spawn(async move {
+        if let Err(e) = bluetooth::monitor_bluetooth(bt_tx).await {
+            eprintln!("Bluetooth monitor error: {}", e);
         }
     });
 
@@ -355,6 +392,36 @@ async fn handle_client(
             };
             if let Ok(msg) = serde_json::to_string(&event) {
                 let _ = client_tx_power.send(format!("{}\n", msg));
+            }
+        });
+
+        // send initial bluetooth state
+        let client_tx_bt = client_tx.clone();
+        tokio::spawn(async move {
+            if let Ok(conn) = zbus::Connection::system().await {
+                let bt_state = bluetooth::get_bluetooth_state(&conn).await;
+                let event = ServerEvent {
+                    r#type: "bluetooth_state".to_string(),
+                    data: bt_state,
+                };
+                if let Ok(msg) = serde_json::to_string(&event) {
+                    let _ = client_tx_bt.send(format!("{}\n", msg));
+                }
+            }
+        });
+
+        // send initial network state
+        let client_tx_net = client_tx.clone();
+        tokio::spawn(async move {
+            if let Ok(conn) = zbus::Connection::system().await {
+                let net_state = network::get_network_state(&conn).await;
+                let event = ServerEvent {
+                    r#type: "network_state".to_string(),
+                    data: net_state,
+                };
+                if let Ok(msg) = serde_json::to_string(&event) {
+                    let _ = client_tx_net.send(format!("{}\n", msg));
+                }
             }
         });
     }
@@ -508,6 +575,46 @@ async fn handle_client(
                         }
                     });
                 }
+                ClientCommand::GetBluetooth => {
+                    let client_tx_bt = client_tx.clone();
+                    tokio::spawn(async move {
+                        if let Ok(conn) = zbus::Connection::system().await {
+                            let bt_state = bluetooth::get_bluetooth_state(&conn).await;
+                            let event = ServerEvent {
+                                r#type: "bluetooth_state".to_string(),
+                                data: bt_state,
+                            };
+                            if let Ok(msg) = serde_json::to_string(&event) {
+                                let _ = client_tx_bt.send(format!("{}\n", msg));
+                            }
+                        }
+                    });
+                }
+                ClientCommand::GetNetwork => {
+                    let client_tx_net = client_tx.clone();
+                    tokio::spawn(async move {
+                        if let Ok(conn) = zbus::Connection::system().await {
+                            let net_state = network::get_network_state(&conn).await;
+                            let event = ServerEvent {
+                                r#type: "network_state".to_string(),
+                                data: net_state,
+                            };
+                            if let Ok(msg) = serde_json::to_string(&event) {
+                                let _ = client_tx_net.send(format!("{}\n", msg));
+                            }
+                        }
+                    });
+                }
+                ClientCommand::RescanWifi => {
+                    tokio::spawn(async move {
+                        network::request_scan().await;
+                    });
+                }
+                ClientCommand::BluetoothAction { action, address, enabled } => {
+                    tokio::spawn(async move {
+                        bluetooth::handle_action(&action, address.as_deref(), enabled).await;
+                    });
+                }
                 ClientCommand::Colorpicker => {
                     tools::colorpicker();
                 }
@@ -542,6 +649,21 @@ async fn handle_client(
                     };
                     if let Ok(msg) = serde_json::to_string(&event) {
                         let _ = client_tx.send(format!("{}\n", msg));
+                    }
+                }
+                ClientCommand::SetResourcesActive { active } => {
+                    let mut s = state.lock().unwrap();
+                    let was_active = s.resources_active;
+                    s.resources_active = active;
+                    if active && !was_active {
+                        let stats = s.sys_monitor.get_stats(&["/".to_string()]);
+                        let event = ServerEvent {
+                            r#type: "system_resources".to_string(),
+                            data: stats,
+                        };
+                        if let Ok(msg) = serde_json::to_string(&event) {
+                            let _ = client_tx.send(format!("{}\n", msg));
+                        }
                     }
                 }
                 ClientCommand::InitClipboard { .. } => {

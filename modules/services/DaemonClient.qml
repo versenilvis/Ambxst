@@ -24,6 +24,8 @@ Singleton {
     signal emojiSearchResultsReceived(var data)
     signal emojiGroupsReceived(var data)
     signal powerProfileReceived(var data)
+    signal bluetoothStateReceived(var data)
+    signal networkStateReceived(var data)
 
     // spawn daemon process if not already running
     property Process daemonProc: Process {
@@ -108,6 +110,12 @@ Singleton {
                         break;
                     case "power_profile":
                         root.powerProfileReceived(event.data);
+                        break;
+                    case "bluetooth_state":
+                        root.bluetoothStateReceived(event.data);
+                        break;
+                    case "network_state":
+                        root.networkStateReceived(event.data);
                         break;
                 }
             }

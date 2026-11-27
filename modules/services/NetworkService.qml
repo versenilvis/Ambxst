@@ -24,7 +24,6 @@ Singleton {
     property string networkName: ""
     property int networkStrength: 0
 
-    // helper functions for networks list management
     function clearWifiNetworks(): void {
         while (root.wifiNetworks.length > 0) {
             const ap = root.wifiNetworks.pop();
@@ -48,7 +47,48 @@ Singleton {
         });
     }
 
-    // control functions
+    function applyNetworkState(netState): void {
+        if (!netState) return;
+
+        root.wifiEnabled = netState.wifi_enabled === true;
+        root.ethernet = netState.ethernet === true;
+        root.wifi = netState.wifi === true;
+        root.wifiStatus = netState.wifi_status || "disconnected";
+        root.networkName = netState.network_name || "";
+        root.networkStrength = (typeof netState.network_strength === "number") ? netState.network_strength : 0;
+
+        if (!root.wifiEnabled) {
+            root.wifiScanning = false;
+            root.clearWifiNetworks();
+            return;
+        }
+
+        const incoming = Array.isArray(netState.networks) ? netState.networks : [];
+        const rNetworks = root.wifiNetworks;
+        const destroyed = rNetworks.filter(rn => !incoming.find(n => n.frequency === rn.frequency && n.ssid === rn.ssid && n.bssid === rn.bssid));
+        for (const network of destroyed) {
+            const idx = rNetworks.indexOf(network);
+            if (idx >= 0) {
+                rNetworks.splice(idx, 1);
+                network.destroy();
+            }
+        }
+
+        for (const network of incoming) {
+            const match = rNetworks.find(n => n.frequency === network.frequency && n.ssid === network.ssid && n.bssid === network.bssid);
+            if (match) {
+                match.lastIpcObject = network;
+            } else {
+                rNetworks.push(apComp.createObject(root, {
+                    lastIpcObject: network
+                }));
+            }
+        }
+
+        root.wifiScanning = false;
+        root.updateFriendlyNetworks();
+    }
+
     function enableWifi(enabled = true): void {
         root.wifiEnabled = enabled;
         if (!enabled) {
@@ -56,7 +96,6 @@ Singleton {
             root.wifiScanning = false;
             root.networkName = "";
             root.networkStrength = 0;
-            rescanProcess.running = false;
             clearWifiNetworks();
         }
         const cmd = enabled ? "on" : "off";
@@ -73,7 +112,20 @@ Singleton {
         if (!wifiEnabled)
             return;
         wifiScanning = true;
-        rescanProcess.running = true;
+        if (DaemonClient && DaemonClient.daemonConnected) {
+            DaemonClient.sendCommand({ type: "rescan_wifi" });
+        }
+        rescanFallbackTimer.restart();
+    }
+
+    Timer {
+        id: rescanFallbackTimer
+        interval: 4000
+        repeat: false
+        onTriggered: {
+            root.wifiScanning = false;
+            root.update();
+        }
     }
 
     function connectToWifiNetwork(accessPoint: WifiAccessPoint, password = ""): void {
@@ -170,7 +222,6 @@ Singleton {
         Quickshell.execDetached(["xdg-open", "https://nmcheck.gnome.org/"]);
     }
 
-    // helper function for wifi icon based on strength
     function wifiIconForStrength(strength: int): string {
         if (!root.wifiEnabled)
             return Icons.wifiOff;
@@ -193,18 +244,10 @@ Singleton {
         return Icons.wifiMedium;
     }
 
-    // Processes
     Process {
         id: enableWifiProc
         running: false
-        onExited: {
-            if (root.wifiEnabled) {
-                root.update();
-                getNetworks.running = true;
-            } else {
-                wifiStatusProcess.running = true;
-            }
-        }
+        onExited: root.update()
     }
 
     Process {
@@ -214,12 +257,6 @@ Singleton {
             LANG: "C",
             LC_ALL: "C"
         })
-        stdout: SplitParser {
-            onRead: line => {
-                getNetworks.running = true;
-                root.update();
-            }
-        }
         stderr: SplitParser {
             onRead: line => {
                 if ((line.includes("Secrets were required") || line.includes("no-secrets") || line.includes("No agents were available")) && root.wifiConnectTarget) {
@@ -236,7 +273,6 @@ Singleton {
                     root.wifiConnectTarget = null;
                 }
             }
-            getNetworks.running = true;
             root.update();
         }
     }
@@ -244,65 +280,18 @@ Singleton {
     Process {
         id: disconnectProc
         running: false
-        stdout: SplitParser {
-            onRead: {
-                getNetworks.running = true;
-                root.update();
-            }
-        }
-    }
-
-    Process {
-        id: changePasswordProc
-        running: false
-    }
-
-    Process {
-        id: rescanProcess
-        running: false
-        command: ["nmcli", "dev", "wifi", "list", "--rescan", "yes"]
-        stdout: SplitParser {
-            onRead: {
-                root.wifiScanning = false;
-                getNetworks.running = true;
-            }
-        }
-        onExited: (exitCode, exitStatus) => {
-            root.wifiScanning = false;
-            if (exitCode === 0 && root.wifiEnabled) {
-                getNetworks.running = true;
-            }
-        }
+        onExited: root.update()
     }
 
     Process {
         id: deleteProc
         running: false
-        stdout: SplitParser {
-            onRead: getNetworks.running = true
-        }
+        onExited: root.update()
     }
 
-    // status update
     function update() {
-        updateConnectionType.startCheck();
-        wifiStatusProcess.running = false;
-        wifiStatusProcess.running = true;
-        updateNetworkName.running = false;
-        updateNetworkName.running = true;
-        updateNetworkStrength.running = false;
-        updateNetworkStrength.running = true;
-    }
-
-    onWifiEnabledChanged: {
-        if (wifiEnabled) {
-            root.update();
-            getNetworks.running = false;
-            getNetworks.running = true;
-        } else {
-            root.networkName = "";
-            root.networkStrength = 0;
-            root.clearWifiNetworks();
+        if (DaemonClient && DaemonClient.daemonConnected) {
+            DaemonClient.sendCommand({ type: "get_network" });
         }
     }
 
@@ -310,195 +299,13 @@ Singleton {
         ignoreUnknownSignals: true
         enabled: DaemonClient != null
         target: DaemonClient
-        function onNetworkChanged() {
-            root.update();
+        function onNetworkStateReceived(data) {
+            root.applyNetworkState(data);
         }
-    }
-
-    Process {
-        id: updateConnectionType
-        property string buffer: ""
-        command: ["sh", "-c", "nmcli -t -f TYPE,STATE d status && nmcli -t -f CONNECTIVITY g"]
-        running: true
-        function startCheck() {
-            buffer = "";
-            updateConnectionType.running = false;
-            updateConnectionType.running = true;
-        }
-        stdout: SplitParser {
-            onRead: data => {
-                updateConnectionType.buffer += data + "\n";
+        function onDaemonConnectedChanged() {
+            if (DaemonClient.daemonConnected) {
+                root.update();
             }
-        }
-        onExited: (exitCode, exitStatus) => {
-            const lines = updateConnectionType.buffer.trim().split('\n');
-            const connectivity = lines.pop();
-            let hasEthernet = false;
-            let hasWifi = false;
-            let wifiStatus = "disconnected";
-            lines.forEach(line => {
-                if (line.includes("ethernet") && line.includes("connected"))
-                    hasEthernet = true;
-                else if (line.includes("wifi:")) {
-                    if (line.includes("disconnected")) {
-                        wifiStatus = "disconnected";
-                    } else if (line.includes("connected")) {
-                        hasWifi = true;
-                        wifiStatus = "connected";
-                        if (connectivity === "limited") {
-                            hasWifi = false;
-                            wifiStatus = "limited";
-                        }
-                    } else if (line.includes("connecting")) {
-                        wifiStatus = "connecting";
-                    } else if (line.includes("unavailable")) {
-                        wifiStatus = "disabled";
-                    }
-                }
-            });
-            if (!root.wifiEnabled) {
-                wifiStatus = "disabled";
-                hasWifi = false;
-            }
-            root.wifiStatus = wifiStatus;
-            root.ethernet = hasEthernet;
-            root.wifi = hasWifi;
-            if (hasWifi && root.networkStrength <= 0) {
-                updateNetworkStrength.running = false;
-                updateNetworkStrength.running = true;
-            }
-        }
-    }
-
-    Process {
-        id: updateNetworkName
-        command: ["sh", "-c", "nmcli -t -f NAME c show --active | head -1"]
-        running: true
-        stdout: SplitParser {
-            onRead: data => {
-                root.networkName = data;
-            }
-        }
-    }
-
-    Process {
-        id: updateNetworkStrength
-        running: false
-        command: ["nmcli", "-t", "-f", "IN-USE,SIGNAL", "device", "wifi", "list", "--rescan", "no"]
-        stdout: SplitParser {
-            onRead: data => {
-                if (data.startsWith("*")) {
-                    const parts = data.split(":");
-                    const signal = parseInt(parts[1]) || 0;
-                    if (signal > 0)
-                        root.networkStrength = signal;
-                }
-            }
-        }
-    }
-
-    Timer {
-        interval: 15000
-        running: root.wifiEnabled && root.wifi
-        repeat: true
-        onTriggered: {
-            updateNetworkStrength.running = false;
-            updateNetworkStrength.running = true;
-        }
-    }
-
-    Process {
-        id: wifiStatusProcess
-        command: ["nmcli", "radio", "wifi"]
-        running: false
-        environment: ({
-            LANG: "C",
-            LC_ALL: "C"
-        })
-        stdout: SplitParser {
-            onRead: data => {
-                const isEnabled = data.trim() === "enabled";
-                root.wifiEnabled = isEnabled;
-                if (!isEnabled) {
-                    root.wifiStatus = "disabled";
-                    root.clearWifiNetworks();
-                } else if (root.networkStrength <= 0) {
-                    updateNetworkStrength.running = false;
-                    updateNetworkStrength.running = true;
-                }
-            }
-        }
-    }
-
-    Process {
-        id: getNetworks
-        running: false
-        command: ["nmcli", "-g", "ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY", "d", "w", "list", "--rescan", "no"]
-        environment: ({
-            LANG: "C",
-            LC_ALL: "C"
-        })
-        property string buffer: ""
-        stdout: SplitParser {
-            onRead: data => {
-                getNetworks.buffer += data + "\n";
-            }
-        }
-        onExited: (exitCode, exitStatus) => {
-            const text = getNetworks.buffer;
-            getNetworks.buffer = "";
-            
-            const PLACEHOLDER = "STRINGWHICHHOPEFULLYWONTBEUSED";
-            const rep = new RegExp("\\\\:", "g");
-            const rep2 = new RegExp(PLACEHOLDER, "g");
-
-            const allNetworks = text.trim().split("\n").map(n => {
-                const net = n.replace(rep, PLACEHOLDER).split(":");
-                return {
-                    active: net[0] === "yes",
-                    strength: parseInt(net[1]) || 0,
-                    frequency: parseInt(net[2]) || 0,
-                    ssid: net[3] || "",
-                    bssid: (net[4] || "").replace(rep2, ":"),
-                    security: net[5] || ""
-                };
-            }).filter(n => n.ssid && n.ssid.length > 0);
-
-            // Group networks by SSID and prioritize connected ones
-            const networkMap = new Map();
-            for (const network of allNetworks) {
-                const existing = networkMap.get(network.ssid);
-                if (!existing) {
-                    networkMap.set(network.ssid, network);
-                } else {
-                    if (network.active && !existing.active) {
-                        networkMap.set(network.ssid, network);
-                    } else if (!network.active && !existing.active) {
-                        if (network.strength > existing.strength) {
-                            networkMap.set(network.ssid, network);
-                        }
-                    }
-                }
-            }
-
-            const wifiNetworks = Array.from(networkMap.values());
-            const rNetworks = root.wifiNetworks;
-
-            const destroyed = rNetworks.filter(rn => !wifiNetworks.find(n => n.frequency === rn.frequency && n.ssid === rn.ssid && n.bssid === rn.bssid));
-            for (const network of destroyed)
-                rNetworks.splice(rNetworks.indexOf(network), 1).forEach(n => n.destroy());
-
-            for (const network of wifiNetworks) {
-                const match = rNetworks.find(n => n.frequency === network.frequency && n.ssid === network.ssid && n.bssid === network.bssid);
-                if (match) {
-                    match.lastIpcObject = network;
-                } else {
-                    rNetworks.push(apComp.createObject(root, {
-                        lastIpcObject: network
-                    }));
-                }
-            }
-            root.updateFriendlyNetworks();
         }
     }
 
@@ -508,7 +315,6 @@ Singleton {
     }
 
     Component.onCompleted: {
-        update();
-        wifiStatusProcess.running = true;
+        root.update();
     }
 }
