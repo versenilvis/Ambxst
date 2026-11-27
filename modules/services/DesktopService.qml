@@ -13,6 +13,8 @@ Singleton {
     property string positionsFile: Quickshell.dataPath("desktop-positions.json")
     property int maxRows: 12
     property int maxColumns: 16
+    property int cellWidth: 96
+    property int cellHeight: 120
     property bool gridReady: false
     property bool positionsLoaded: false
 
@@ -130,8 +132,20 @@ Singleton {
                     if (targetCol >= Math.floor(oldMaxCols / 2)) {
                         let offsetFromRight = oldMaxCols - 1 - targetCol;
                         targetCol = Math.max(0, maxColumns - 1 - offsetFromRight);
+                        if (posX >= 0) {
+                            posX = Math.max(0, posX + (targetCol - saved.col) * cellWidth);
+                        }
                         hasNewPositions = true;
                     }
+                }
+
+                // clear stale pixel coordinates that exceed the current screen grid
+                const maxValidX = Math.max(0, (maxColumns - 1) * cellWidth + 16);
+                const maxValidY = Math.max(0, (maxRows - 1) * cellHeight + 16);
+                if (posX > maxValidX || posY > maxValidY) {
+                    posX = -1;
+                    posY = -1;
+                    hasNewPositions = true;
                 }
 
                 if (posX >= 0 && posY >= 0) {

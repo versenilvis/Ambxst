@@ -143,8 +143,12 @@ PanelWindow {
         onMaxColumnsChanged: {
             if (maxColumns >= 8) DesktopService.maxColumns = maxColumns;
         }
+        onCellWidthChanged: DesktopService.cellWidth = cellWidth
+        onCellHeightChanged: DesktopService.cellHeight = cellHeight
 
         Component.onCompleted: {
+            DesktopService.cellWidth = cellWidth;
+            DesktopService.cellHeight = cellHeight;
             if (maxRows >= 4) DesktopService.maxRows = maxRows;
             if (maxColumns >= 8) DesktopService.maxColumns = maxColumns;
         }
@@ -460,6 +464,18 @@ PanelWindow {
             visible: Config.desktop?.calendarWidget ?? true
         }
 
+        BatteryWidget {
+            id: batteryWidget
+            z: 2
+            visible: Config.desktop?.batteryWidget ?? true
+        }
+
+        MediaWidget {
+            id: mediaWidget
+            z: 2
+            visible: Config.desktop?.mediaWidget ?? true
+        }
+
         Repeater {
             model: WidgetService.photoWidgets
             delegate: PhotoWidget {
@@ -650,6 +666,30 @@ PanelWindow {
                 WidgetService.resetPosition("calendar");
                 if (calendarWidget) {
                     calendarWidget.applyPosition();
+                }
+            }
+        });
+
+        menuItems.push({
+            text: "Reset Batteries Position",
+            icon: Icons.sync,
+            isSeparator: false,
+            onTriggered: function() {
+                WidgetService.resetPosition("battery");
+                if (batteryWidget) {
+                    batteryWidget.applyPosition();
+                }
+            }
+        });
+
+        menuItems.push({
+            text: "Reset Media Position",
+            icon: Icons.sync,
+            isSeparator: false,
+            onTriggered: function() {
+                WidgetService.resetPosition("media");
+                if (mediaWidget) {
+                    mediaWidget.applyPosition();
                 }
             }
         });

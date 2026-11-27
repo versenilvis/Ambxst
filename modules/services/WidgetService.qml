@@ -35,18 +35,22 @@ Singleton {
     signal photoWidgetUpdated(string widgetId)
     signal photoWidgetsRestored()
 
-    function getPosition(widgetId, defaultX, defaultY) {
+    function getPosition(widgetId, defaultX, defaultY, defaultW, defaultH) {
         let entry = widgetPositions[widgetId];
         if (entry && typeof entry.x === "number" && typeof entry.y === "number") {
             return {
                 x: entry.x,
                 y: entry.y,
+                width: typeof entry.width === "number" ? entry.width : defaultW,
+                height: typeof entry.height === "number" ? entry.height : defaultH,
                 locked: entry.locked === true
             };
         }
         return {
             x: defaultX !== undefined ? defaultX : 32,
             y: defaultY !== undefined ? defaultY : 32,
+            width: defaultW,
+            height: defaultH,
             locked: false
         };
     }
@@ -106,14 +110,17 @@ Singleton {
         return true;
     }
 
-    function setPosition(widgetId, newX, newY, isLocked) {
+    function setPosition(widgetId, newX, newY, isLocked, newW, newH) {
         if (!widgetId) return;
         _pushUndoSnapshot();
-        widgetPositions[widgetId] = {
+        let entry = {
             x: Math.round(newX),
             y: Math.round(newY),
             locked: isLocked === true
         };
+        if (newW !== undefined && newW > 0) entry.width = Math.round(newW);
+        if (newH !== undefined && newH > 0) entry.height = Math.round(newH);
+        widgetPositions[widgetId] = entry;
         savePositions();
     }
 
