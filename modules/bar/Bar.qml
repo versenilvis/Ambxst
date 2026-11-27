@@ -523,6 +523,20 @@ PanelWindow {
                     layerEnabled: Config.showBackground
                 }
 
+                Bar.PeripheralBatteryIndicator {
+                    id: keyboardBatteryIndicator
+                    bar: panel
+                    deviceKind: "keyboard"
+                    layerEnabled: Config.showBackground
+                }
+
+                Bar.PeripheralBatteryIndicator {
+                    id: mouseBatteryIndicator
+                    bar: panel
+                    deviceKind: "mouse"
+                    layerEnabled: Config.showBackground
+                }
+
                 Bar.BatteryIndicator {
                     id: batteryIndicator
                     bar: panel
@@ -691,6 +705,20 @@ PanelWindow {
                 ControlsButton {
                     id: controlsButtonVert
                     bar: panel
+                    layerEnabled: Config.showBackground
+                }
+
+                Bar.PeripheralBatteryIndicator {
+                    id: keyboardBatteryIndicatorVert
+                    bar: panel
+                    deviceKind: "keyboard"
+                    layerEnabled: Config.showBackground
+                }
+
+                Bar.PeripheralBatteryIndicator {
+                    id: mouseBatteryIndicatorVert
+                    bar: panel
+                    deviceKind: "mouse"
                     layerEnabled: Config.showBackground
                 }
 

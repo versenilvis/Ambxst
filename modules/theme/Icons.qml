@@ -5,6 +5,7 @@ import QtQuick
 QtObject {
     // Icon font
     readonly property string font: "Phosphor-Bold"
+    readonly property string fontFill: "Phosphor-Fill"
 
     // Overview button
     readonly property string overview: ""

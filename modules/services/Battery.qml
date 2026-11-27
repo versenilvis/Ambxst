@@ -16,6 +16,58 @@ Singleton {
     readonly property bool isCharging: isPluggedIn && primaryDevice.state === UPowerDevice.Charging
     readonly property int chargeState: available ? primaryDevice.state : UPowerDevice.Unknown
 
+    readonly property var _devicesList: UPower.devices ? UPower.devices.values : []
+
+    function _findDevice(deviceType) {
+        if (!_devicesList) return null;
+        for (let i = 0; i < _devicesList.length; i++) {
+            const d = _devicesList[i];
+            if (d && d.type === deviceType && d.isPresent) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    readonly property UPowerDevice mouseDevice: _findDevice(UPowerDeviceType.Mouse)
+    readonly property bool mouseAvailable: mouseDevice !== null && mouseDevice.percentage >= 0
+    readonly property real mousePercentage: mouseAvailable ? (mouseDevice.percentage * 100) : 0
+    readonly property bool mouseCharging: mouseAvailable && (mouseDevice.state === UPowerDevice.Charging || mouseDevice.state === UPowerDevice.PendingCharge)
+    readonly property string mouseModel: (mouseDevice && mouseDevice.model) ? mouseDevice.model : "Mouse"
+
+    readonly property UPowerDevice keyboardDevice: _findDevice(UPowerDeviceType.Keyboard)
+    readonly property bool keyboardAvailable: keyboardDevice !== null && keyboardDevice.percentage >= 0
+    readonly property real keyboardPercentage: keyboardAvailable ? (keyboardDevice.percentage * 100) : 0
+    readonly property bool keyboardCharging: keyboardAvailable && (keyboardDevice.state === UPowerDevice.Charging || keyboardDevice.state === UPowerDevice.PendingCharge)
+    readonly property string keyboardModel: (keyboardDevice && keyboardDevice.model) ? keyboardDevice.model : "Keyboard"
+
+    readonly property UPowerDevice headphonesDevice: _findDevice(UPowerDeviceType.Headphones) || _findDevice(UPowerDeviceType.Headset)
+    readonly property bool headphonesAvailable: headphonesDevice !== null && headphonesDevice.percentage >= 0
+    readonly property real headphonesPercentage: headphonesAvailable ? (headphonesDevice.percentage * 100) : 0
+    readonly property bool headphonesCharging: headphonesAvailable && (headphonesDevice.state === UPowerDevice.Charging || headphonesDevice.state === UPowerDevice.PendingCharge)
+    readonly property string headphonesModel: (headphonesDevice && headphonesDevice.model) ? headphonesDevice.model : "Headphones"
+
+    function getColorForPercentage(pct, redColor, yellowColor, greenColor) {
+        if (pct <= 20) return redColor;
+        if (pct >= 80) return greenColor;
+        if (pct < 50) {
+            const ratio = (pct - 20) / 30;
+            return Qt.rgba(
+                redColor.r + (yellowColor.r - redColor.r) * ratio,
+                redColor.g + (yellowColor.g - redColor.g) * ratio,
+                redColor.b + (yellowColor.b - redColor.b) * ratio,
+                1
+            );
+        }
+        const ratio = (pct - 50) / 30;
+        return Qt.rgba(
+            yellowColor.r + (greenColor.r - yellowColor.r) * ratio,
+            yellowColor.g + (greenColor.g - yellowColor.g) * ratio,
+            yellowColor.b + (greenColor.b - yellowColor.b) * ratio,
+            1
+        );
+    }
+
     signal powerTransition()
 
     Timer {

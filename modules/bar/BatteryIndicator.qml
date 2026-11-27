@@ -158,13 +158,25 @@ Item {
             }
         }
 
-        // Central icon (Lightning for charging, tiered Battery icons for unplugged)
+        // Central icon (dynamic percentage-filled battery cell, lightning when charging, or PowerProfile icon if no battery)
+        BatteryGlyph {
+            id: batteryGlyph
+            anchors.centerIn: parent
+            visible: Battery.available && !Battery.isPluggedIn
+            size: 15
+            percentage: Battery.percentage
+            isCharging: false
+            color: root.popupOpen ? buttonBg.item : Colors.overBackground
+            fillColor: root.popupOpen ? buttonBg.item : Colors.overBackground
+        }
+
         Text {
             id: batteryIcon
             anchors.centerIn: parent
-            text: Battery.available ? (Battery.isPluggedIn ? Icons.lightning : Battery.getBatteryIcon()) : PowerProfile.getProfileIcon(PowerProfile.currentProfile)
-            font.family: Icons.font
-            font.pixelSize: Battery.available ? 14 : 18
+            visible: !Battery.available || Battery.isPluggedIn
+            text: Battery.available ? Icons.lightning : PowerProfile.getProfileIcon(PowerProfile.currentProfile)
+            font.family: Battery.available ? Icons.fontFill : Icons.font
+            font.pixelSize: 18
             color: root.popupOpen ? buttonBg.item : Colors.overBackground
 
             Behavior on color {
@@ -246,12 +258,14 @@ Item {
                             onBatteryPercentageChanged: batteryPopupCanvas.requestPaint()
                         }
                         
-                        Text {
+                        BatteryGlyph {
                             anchors.centerIn: parent
-                            text: Battery.available ? (Battery.isPluggedIn ? Icons.lightning : Battery.getBatteryIcon()) : ""
-                            font.family: Icons.font
-                            font.pixelSize: 12
+                            visible: Battery.available
+                            size: 14
+                            percentage: Battery.percentage
+                            isCharging: Battery.isPluggedIn
                             color: Colors.overBackground
+                            fillColor: Colors.overBackground
                         }
                     }
 
