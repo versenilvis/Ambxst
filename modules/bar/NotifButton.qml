@@ -67,7 +67,7 @@ Item {
         SvgIcon {
             anchors.centerIn: parent
             source: Qt.resolvedUrl(Notifications.silent ? "../../assets/icons/streamline/bell-off.svg" : "../../assets/icons/streamline/bell.svg")
-            size: 16
+            size: 14
             color: root.popupOpen ? buttonBg.item : Styling.srItem("overprimary")
 
             Behavior on color {
@@ -81,20 +81,20 @@ Item {
         // notification count badge
         Rectangle {
             visible: root.notifCount > 0
-            width: root.notifCount >= 10 ? 18 : 14
-            height: 14
-            radius: 7
+            width: root.notifCount >= 10 ? 20 : 16
+            height: 16
+            radius: 8
             color: Colors.red
             anchors.top: parent.top
             anchors.right: parent.right
-            anchors.topMargin: 2
-            anchors.rightMargin: 2
+            anchors.topMargin: 1
+            anchors.rightMargin: 1
 
             Text {
                 anchors.centerIn: parent
                 text: root.badgeText
                 font.family: Config.defaultFont
-                font.pixelSize: 8
+                font.pixelSize: 10
                 font.weight: Font.Bold
                 color: "#000000"
             }
