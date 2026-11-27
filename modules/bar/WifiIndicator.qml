@@ -60,10 +60,11 @@ Item {
             anchors.leftMargin: 12
             anchors.rightMargin: 12
 
-            Text {
-                text: NetworkService.wifiIconForStrength(NetworkService.networkStrength)
-                font.family: Icons.font
-                font.pixelSize: 16
+            WifiGlyph {
+                size: 15
+                strength: NetworkService.networkStrength
+                connected: NetworkService.wifi || NetworkService.ethernet
+                enabled: NetworkService.wifiEnabled || NetworkService.ethernet
                 color: root.popupOpen ? buttonBg.item : Colors.overBackground
             }
 
@@ -78,12 +79,13 @@ Item {
             }
         }
 
-        Text {
+        WifiGlyph {
             visible: root.vertical
             anchors.centerIn: parent
-            text: NetworkService.wifiIconForStrength(NetworkService.networkStrength)
-            font.family: Icons.font
-            font.pixelSize: 18
+            size: 16
+            strength: NetworkService.networkStrength
+            connected: NetworkService.wifi || NetworkService.ethernet
+            enabled: NetworkService.wifiEnabled || NetworkService.ethernet
             color: root.popupOpen ? buttonBg.item : Colors.overBackground
         }
 

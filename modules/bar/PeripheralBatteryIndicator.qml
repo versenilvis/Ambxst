@@ -22,7 +22,7 @@ Item {
     readonly property real percentage: isMouse ? Battery.mousePercentage : Battery.keyboardPercentage
     readonly property bool isCharging: isMouse ? Battery.mouseCharging : Battery.keyboardCharging
     readonly property string deviceName: isMouse ? Battery.mouseModel : Battery.keyboardModel
-    readonly property string deviceGlyph: isMouse ? Icons.mouse : Icons.keyboard
+    readonly property url deviceSvg: Qt.resolvedUrl(isMouse ? "../../assets/icons/streamline/mouse.svg" : "../../assets/icons/streamline/keyboard.svg")
 
     readonly property color boldRed: Colors.red
     readonly property color boldYellow: Colors.yellow
@@ -154,11 +154,10 @@ Item {
             }
         }
 
-        Text {
+        SvgIcon {
             anchors.centerIn: parent
-            text: root.deviceGlyph
-            font.family: Icons.fontFill
-            font.pixelSize: 14
+            source: root.deviceSvg
+            size: 14
             color: root.popupOpen ? buttonBg.item : Colors.overBackground
 
             Behavior on color {
@@ -170,14 +169,13 @@ Item {
         }
 
         // charging indicator in bottom arc gap
-        Text {
+        SvgIcon {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 1
             anchors.horizontalCenter: parent.horizontalCenter
             visible: root.isCharging
-            text: Icons.lightning
-            font.family: Icons.fontFill
-            font.pixelSize: 9
+            source: Qt.resolvedUrl("../../assets/icons/streamline/lightning.svg")
+            size: 9
             color: root.popupOpen ? buttonBg.item : root.boldGreen
         }
 
@@ -250,11 +248,10 @@ Item {
                         on_TriggersChanged: popupCanvas.requestPaint()
                     }
 
-                    Text {
+                    SvgIcon {
                         anchors.centerIn: parent
-                        text: root.isCharging ? Icons.lightning : root.deviceGlyph
-                        font.family: Icons.fontFill
-                        font.pixelSize: 13
+                        source: root.isCharging ? Qt.resolvedUrl("../../assets/icons/streamline/lightning.svg") : root.deviceSvg
+                        size: 13
                         color: root.isCharging ? Colors.green : Colors.overBackground
                     }
                 }

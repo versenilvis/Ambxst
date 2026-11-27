@@ -48,12 +48,11 @@ Item {
             }
         }
 
-        Text {
+        SvgIcon {
             anchors.centerIn: parent
-            text: Icons.faders
-            font.family: Icons.font
-            font.pixelSize: 18
-            color: root.popupOpen ? buttonBg.item : Styling.srItem("overprimary")
+            source: Qt.resolvedUrl("../../assets/icons/streamline/media.svg")
+            size: 16
+            color: root.popupOpen ? buttonBg.item : Colors.overBackground
         }
 
         MouseArea {

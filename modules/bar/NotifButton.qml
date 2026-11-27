@@ -64,11 +64,10 @@ Item {
             }
         }
 
-        Text {
+        SvgIcon {
             anchors.centerIn: parent
-            text: Notifications.silent ? Icons.bellZ : Icons.bell
-            font.family: Icons.font
-            font.pixelSize: 18
+            source: Qt.resolvedUrl(Notifications.silent ? "../../assets/icons/streamline/bell-off.svg" : "../../assets/icons/streamline/bell.svg")
+            size: 16
             color: root.popupOpen ? buttonBg.item : Styling.srItem("overprimary")
 
             Behavior on color {

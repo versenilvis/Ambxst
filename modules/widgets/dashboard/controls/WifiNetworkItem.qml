@@ -77,20 +77,12 @@ Item {
                 width: 24
                 height: 24
 
-                Text {
+                WifiGlyph {
                     anchors.centerIn: parent
-                    text: {
-                        const strength = root.network?.strength ?? 0;
-                        if (strength > 80)
-                            return Icons.wifiHigh;
-                        if (strength > 55)
-                            return Icons.wifiMedium;
-                        if (strength > 30)
-                            return Icons.wifiLow;
-                        return Icons.wifiNone;
-                    }
-                    font.family: Icons.font
-                    font.pixelSize: 20
+                    size: 16
+                    strength: root.network?.strength ?? 0
+                    connected: true
+                    enabled: true
                     color: root.network?.active ? Styling.srItem("overprimary") : Colors.overBackground
                 }
 

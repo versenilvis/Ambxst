@@ -6,7 +6,9 @@ import qs.modules.services
 
 ToggleButton {
     id: toolsButton
-    buttonIcon: Icons.camera
+    buttonIcon: Qt.resolvedUrl("../../assets/icons/streamline/camera.svg").toString().replace("file://", "")
+    iconFullTint: true
+    iconSize: 16
     tooltipText: "Screenshot"
     onToggle: function () {
         if (!GlobalStates.screenshotToolVisible) {
