@@ -128,14 +128,28 @@ BaseWidget {
             position: lastPosition,
             length: lastLength
         });
-        saveProc.command = [
-            "sh", "-c",
-            "mkdir -p \"$(dirname '" + cachePath + "')\" && printf '%s' '" + json.replace(/'/g, "'\\''") + "' > '" + cachePath + "'"
-        ];
-        saveProc.running = true;
+        cacheFile.setText(json);
     }
 
-    Process { id: saveProc; running: false; command: [] }
+    FileView {
+        id: cacheFile
+        path: root.cachePath
+        onLoaded: {
+            const raw = text();
+            if (raw.trim().length > 0) {
+                try {
+                    const obj = JSON.parse(raw);
+                    if (obj.title) root.lastTitle = obj.title;
+                    if (obj.artist) root.lastArtist = obj.artist;
+                    if (obj.album) root.lastAlbum = obj.album;
+                    if (obj.artUrl) root.lastArtUrl = obj.artUrl;
+                    if (obj.playerName) root.lastPlayerName = obj.playerName;
+                    if (typeof obj.position === "number") root.lastPosition = obj.position;
+                    if (typeof obj.length === "number") root.lastLength = obj.length;
+                } catch (e) {}
+            }
+        }
+    }
 
     Process {
         id: artCacheProc
@@ -151,30 +165,7 @@ BaseWidget {
         }
     }
 
-    Process {
-        id: loadProc
-        running: false
-        command: ["cat", root.cachePath]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (text.trim().length > 0) {
-                    try {
-                        const obj = JSON.parse(text);
-                        if (obj.title) root.lastTitle = obj.title;
-                        if (obj.artist) root.lastArtist = obj.artist;
-                        if (obj.album) root.lastAlbum = obj.album;
-                        if (obj.artUrl) root.lastArtUrl = obj.artUrl;
-                        if (obj.playerName) root.lastPlayerName = obj.playerName;
-                        if (typeof obj.position === "number") root.lastPosition = obj.position;
-                        if (typeof obj.length === "number") root.lastLength = obj.length;
-                    } catch (e) {}
-                }
-            }
-        }
-    }
-
     Component.onCompleted: {
-        loadProc.running = true;
         snapshotCurrentMedia();
     }
 
@@ -213,7 +204,8 @@ BaseWidget {
         Image {
             id: ambientArt
             anchors.fill: parent
-            source: root.displayArtUrl
+            source: root.visible ? root.displayArtUrl : ""
+            sourceSize: Qt.size(64, 64)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: false
@@ -223,6 +215,7 @@ BaseWidget {
 
         MultiEffect {
             anchors.fill: parent
+            visible: root.visible && root.displayArtUrl !== ""
             source: ambientArt
             blurEnabled: true
             blurMax: 48
@@ -272,7 +265,8 @@ BaseWidget {
                         Image {
                             id: coverArt
                             anchors.fill: parent
-                            source: root.displayArtUrl
+                            source: root.visible ? root.displayArtUrl : ""
+                            sourceSize: Qt.size(Math.max(64, Math.ceil(artBox.width * 2)), Math.max(64, Math.ceil(artBox.height * 2)))
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: false

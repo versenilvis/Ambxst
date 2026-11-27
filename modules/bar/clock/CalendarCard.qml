@@ -16,12 +16,18 @@ Item {
     property date now: new Date()
     property int monthShift: 0
 
-    // Refresh every second
+    // refresh only while visible (displays hh:mm so 15s interval is plenty)
     Timer {
-        interval: 1000
-        running: true
+        interval: 15000
+        running: root.visible
         repeat: true
         onTriggered: root.now = new Date()
+    }
+
+    onVisibleChanged: {
+        if (visible) {
+            root.now = new Date();
+        }
     }
 
     readonly property date viewingDate: new Date(now.getFullYear(), now.getMonth() + monthShift, 1)

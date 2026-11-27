@@ -111,12 +111,13 @@ BaseWidget {
         Image {
             id: photoImage
             anchors.fill: parent
-            source: root.imagePath ? ("file://" + root.imagePath) : ""
+            source: (root.visible && root.imagePath) ? ("file://" + root.imagePath) : ""
+            sourceSize: Qt.size(Math.max(80, Math.ceil(root.width * 2)), Math.max(80, Math.ceil(root.height * 2)))
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             smooth: true
             mipmap: true
-            cache: true
+            cache: false
         }
 
         Text {

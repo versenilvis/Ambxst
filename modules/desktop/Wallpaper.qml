@@ -8,6 +8,15 @@ import qs.config
 PanelWindow {
     id: root
 
+    readonly property bool activeWindowFullscreen: {
+        const toplevel = ToplevelManager.activeToplevel;
+        if (!toplevel || toplevel.screen !== root.screen)
+            return false;
+        return toplevel.fullscreen === true;
+    }
+
+    visible: !activeWindowFullscreen
+
     anchors {
         top: true
         left: true

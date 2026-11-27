@@ -53,6 +53,40 @@ Singleton {
 
     // Update interval in milliseconds
     property int updateInterval: 2000
+    property var _activeConsumers: ({})
+    property bool monitorActive: false
+
+    function setConsumerActive(key, active) {
+        const next = Object.assign({}, _activeConsumers);
+        if (active) {
+            next[key] = true;
+        } else {
+            delete next[key];
+        }
+        _activeConsumers = next;
+        const anyActive = Object.keys(next).length > 0;
+        if (anyActive !== monitorActive) {
+            monitorActive = anyActive;
+            syncMonitorState();
+        }
+    }
+
+    function syncMonitorState() {
+        if (DaemonClient && DaemonClient.daemonConnected) {
+            DaemonClient.sendCommand({ type: "set_resources_active", active: root.monitorActive });
+        }
+    }
+
+    Connections {
+        target: DaemonClient
+        ignoreUnknownSignals: true
+        function onDaemonConnectedChanged() {
+            if (DaemonClient.daemonConnected) {
+                DaemonClient.sendCommand({ type: "get_resources" });
+                root.syncMonitorState();
+            }
+        }
+    }
 
     // Unified System Monitor Process
     Connections {

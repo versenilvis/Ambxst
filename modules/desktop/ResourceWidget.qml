@@ -116,6 +116,11 @@ PanelWindow {
 
     visible: (Config.desktop?.resourceWidget ?? true) && !root.activeWindowFullscreen && isWorkspaceEmptyOrFloating
 
+    readonly property string _consumerKey: "resource_" + (root.screen?.name ?? "default")
+    onVisibleChanged: SystemResources.setConsumerActive(_consumerKey, visible)
+    Component.onCompleted: SystemResources.setConsumerActive(_consumerKey, visible)
+    Component.onDestruction: SystemResources.setConsumerActive(_consumerKey, false)
+
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Top
