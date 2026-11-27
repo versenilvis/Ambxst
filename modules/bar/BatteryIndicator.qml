@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import qs.modules.services
 import qs.modules.components
 import qs.modules.theme
@@ -18,6 +19,7 @@ Item {
 
     // Popup visibility state
     property bool popupOpen: batteryPopup.isOpen
+    readonly property bool isLaptopOnly: Quickshell.screens.length === 1 && (Quickshell.screens[0]?.name ?? "").toLowerCase().startsWith("edp")
 
     readonly property color boldRed: Colors.red
     readonly property color boldYellow: Colors.yellow
@@ -93,90 +95,27 @@ Item {
             }
         }
 
-        // Circular progress indicator (only if battery available)
-        Item {
-            id: progressCanvas
-            anchors.centerIn: parent
-            width: 32
-            height: 32
-            visible: Battery.available
-
-            property real angle: (Battery.percentage / 100) * (360 - 2 * gapAngle)
-            property real radius: 12
-            property real lineWidth: 3
-            property real gapAngle: 45
-
-            Canvas {
-                id: canvas
-                anchors.fill: parent
-                antialiasing: true
-
-                onPaint: {
-                    let ctx = getContext("2d");
-                    ctx.reset();
-
-                    let centerX = width / 2;
-                    let centerY = height / 2;
-                    let radius = progressCanvas.radius;
-                    let lineWidth = progressCanvas.lineWidth;
-
-                    ctx.lineCap = "round";
-
-                    // Base start angle (matching CircularControl: bottom + gap)
-                    let baseStartAngle = (Math.PI / 2) + (progressCanvas.gapAngle * Math.PI / 180);
-                    let progressAngleRad = progressCanvas.angle * Math.PI / 180;
-
-                    // Draw background track (remaining part)
-                    let totalAngleRad = (360 - 2 * progressCanvas.gapAngle) * Math.PI / 180;
-
-                    ctx.strokeStyle = Colors.outlineVariant;
-                    ctx.lineWidth = lineWidth;
-                    ctx.beginPath();
-                    ctx.arc(centerX, centerY, radius, baseStartAngle + progressAngleRad, baseStartAngle + totalAngleRad, false);
-                    ctx.stroke();
-
-                    // Draw progress
-                    if (progressCanvas.angle > 0) {
-                        ctx.strokeStyle = root.getBatteryColor();
-                        ctx.lineWidth = lineWidth;
-                        ctx.beginPath();
-                        ctx.arc(centerX, centerY, radius, baseStartAngle, baseStartAngle + progressAngleRad, false);
-                        ctx.stroke();
-                    }
-                }
-
-                property var _repaintTriggers: [progressCanvas.angle, Battery.percentage]
-                on_RepaintTriggersChanged: canvas.requestPaint()
-            }
-
-            Behavior on angle {
-                enabled: Config.animDuration > 0
-                NumberAnimation {
-                    duration: 400
-                    easing.type: Easing.OutCubic
-                }
-            }
-        }
-
-        // Central icon (dynamic percentage-filled battery cell, lightning when charging, or PowerProfile icon if no battery)
+        // Central battery glyph (or PowerProfile icon if no battery)
         BatteryGlyph {
             id: batteryGlyph
             anchors.centerIn: parent
-            visible: Battery.available && !Battery.isPluggedIn
-            size: 15
+            visible: Battery.available
+            size: root.isLaptopOnly ? 16 : 14
             percentage: Battery.percentage
-            isCharging: false
+            isCharging: Battery.isPluggedIn
+            showPercentage: root.isLaptopOnly
             color: root.popupOpen ? buttonBg.item : Colors.overBackground
-            fillColor: root.popupOpen ? buttonBg.item : Colors.overBackground
+            fillColor: root.popupOpen ? buttonBg.item : root.getBatteryColor()
+            chargingColor: root.popupOpen ? buttonBg.item : Colors.green
         }
 
         Text {
             id: batteryIcon
             anchors.centerIn: parent
-            visible: !Battery.available || Battery.isPluggedIn
-            text: Battery.available ? Icons.lightning : PowerProfile.getProfileIcon(PowerProfile.currentProfile)
-            font.family: Battery.available ? Icons.fontFill : Icons.font
-            font.pixelSize: 18
+            visible: !Battery.available
+            text: PowerProfile.getProfileIcon(PowerProfile.currentProfile)
+            font.family: Icons.font
+            font.pixelSize: 17
             color: root.popupOpen ? buttonBg.item : Colors.overBackground
 
             Behavior on color {
@@ -241,7 +180,7 @@ Item {
                                 ctx.reset();
                                 var centerX = width/2; var centerY = height/2;
                                 ctx.lineCap = "round";
-                                
+
                                 // Background
                                 ctx.strokeStyle = Colors.outlineVariant;
                                 ctx.lineWidth = 4;
@@ -250,22 +189,29 @@ Item {
                                 // Fill
                                 ctx.strokeStyle = root.getBatteryColor();
                                 ctx.lineWidth = 4;
-                                ctx.beginPath(); 
-                                ctx.arc(centerX, centerY, 16, -Math.PI/2, (-Math.PI/2) + (Battery.percentage/100 * 2*Math.PI)); 
+                                ctx.beginPath();
+                                ctx.arc(centerX, centerY, 16, -Math.PI/2, (-Math.PI/2) + (Battery.percentage/100 * 2*Math.PI));
                                 ctx.stroke();
                             }
                             property real batteryPercentage: Battery.percentage
                             onBatteryPercentageChanged: batteryPopupCanvas.requestPaint()
                         }
-                        
-                        BatteryGlyph {
+
+                        SvgIcon {
                             anchors.centerIn: parent
-                            visible: Battery.available
-                            size: 14
-                            percentage: Battery.percentage
-                            isCharging: Battery.isPluggedIn
+                            visible: Battery.available && Battery.isPluggedIn
+                            source: Qt.resolvedUrl("../../assets/icons/streamline/lightning.svg")
+                            size: 15
+                            color: Colors.green
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: !Battery.available || !Battery.isPluggedIn
+                            text: PowerProfile.getProfileIcon(PowerProfile.currentProfile)
+                            font.family: Icons.font
+                            font.pixelSize: 16
                             color: Colors.overBackground
-                            fillColor: Colors.overBackground
                         }
                     }
 

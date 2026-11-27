@@ -5,16 +5,19 @@ import qs.modules.theme
 Item {
     id: root
 
-    property real size: 18
+    property real size: 16
     property real percentage: 100
     property bool isCharging: false
+    property bool showPercentage: true
     property color color: Colors.overBackground
     property color fillColor: color
+    property color chargingColor: Colors.green
 
     readonly property real clampedPct: Math.max(0, Math.min(100, percentage))
+    readonly property string pctText: Math.round(clampedPct).toString()
 
-    implicitWidth: Math.round(size * 0.64)
-    implicitHeight: Math.round(size)
+    implicitWidth: Math.round(size * 1.62)
+    implicitHeight: Math.round(size * 1.0)
     width: implicitWidth
     height: implicitHeight
 
@@ -38,73 +41,148 @@ Item {
             ctx.closePath();
         }
 
+        function traceBolt(ctx, cx, cy, bw, bh) {
+            ctx.beginPath();
+            ctx.moveTo(cx + bw * 0.18, cy - bh * 0.52);
+            ctx.lineTo(cx - bw * 0.50, cy + bh * 0.08);
+            ctx.lineTo(cx + bw * 0.02, cy + bh * 0.08);
+            ctx.lineTo(cx - bw * 0.18, cy + bh * 0.52);
+            ctx.lineTo(cx + bw * 0.50, cy - bh * 0.08);
+            ctx.lineTo(cx - bw * 0.02, cy - bh * 0.08);
+            ctx.closePath();
+        }
+
         onPaint: {
             let ctx = getContext("2d");
             ctx.reset();
 
             const w = width;
             const h = height;
-            const sw = Math.max(1.5, w * 0.14);
-            const nubH = Math.max(2, h * 0.1);
-            const nubGap = Math.max(0.8, sw * 0.35);
+            const sw = Math.max(1.5, h * 0.13);
 
-            const bx = sw / 2;
-            const by = nubH + nubGap + sw / 2;
-            const bw = w - sw;
-            const bh = h - nubH - nubGap - sw;
-            const br = Math.max(2, bw * 0.26);
+            const bx = root.isCharging ? sw * 1.15 : sw / 2;
+            const by = root.isCharging ? sw * 1.05 : sw / 2;
+            const bw = w - bx - sw / 2;
+            const bh = h - by - sw / 2;
+            const br = Math.max(2.5, bh * 0.34);
 
-            // top terminal nub
-            const nubW = bw * 0.44;
-            const nubX = (w - nubW) / 2;
-            ctx.fillStyle = root.color;
-            roundedRectPath(ctx, nubX, 0, nubW, nubH, nubH / 2);
-            ctx.fill();
+            const rightX = bx + bw;
+            const bottomY = by + bh;
+            const midY = by + bh / 2;
+            const rightGap = Math.max(sw * 1.1, bh * 0.24);
 
-            // outer battery shell
             ctx.strokeStyle = root.color;
             ctx.lineWidth = sw;
-            roundedRectPath(ctx, bx, by, bw, bh, br);
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+
+            // top-right arc segment down to right-side gap
+            const topStartX = root.isCharging ? (bx + bw * 0.44) : (bx + br);
+            ctx.beginPath();
+            ctx.moveTo(topStartX, by);
+            ctx.lineTo(rightX - br, by);
+            ctx.arcTo(rightX, by, rightX, by + br, br);
+            ctx.lineTo(rightX, midY - rightGap / 2);
             ctx.stroke();
 
+            // bottom-right arc segment around bottom to left side
+            ctx.beginPath();
+            ctx.moveTo(rightX, midY + rightGap / 2);
+            ctx.lineTo(rightX, bottomY - br);
+            ctx.arcTo(rightX, bottomY, rightX - br, bottomY, br);
+            ctx.lineTo(bx + br, bottomY);
             if (root.isCharging) {
-                // crisp white lightning bolt inside intact shell while charging
-                const cx = w / 2;
-                const cy = by + bh / 2;
-                const boltW = bw * 0.48;
-                const boltH = bh * 0.58;
+                ctx.arcTo(bx, bottomY, bx, bottomY - br, br);
+                ctx.lineTo(bx, Math.min(bottomY - br, by + bh * 0.68));
+            } else {
+                ctx.arcTo(bx, bottomY, bx, bottomY - br, br);
+                ctx.lineTo(bx, by + br);
+                ctx.arcTo(bx, by, bx + br, by, br);
+            }
+            ctx.stroke();
 
+            // inner pill fill
+            const pad = sw * 0.75;
+            const ix = bx + pad;
+            const iy = by + pad;
+            const maxIw = Math.max(0, bw - pad * 2);
+            const ih = Math.max(0, bh - pad * 2);
+            const pct = root.isCharging ? Math.max(28, root.clampedPct) : root.clampedPct;
+            const fw = maxIw * (pct / 100);
+
+            if (!root.isCharging && maxIw > 0.5 && ih > 0.5) {
+                ctx.save();
+                ctx.globalAlpha = 0.20;
                 ctx.fillStyle = root.fillColor;
-                ctx.beginPath();
-                ctx.moveTo(cx + boltW * 0.14, cy - boltH * 0.5);
-                ctx.lineTo(cx - boltW * 0.44, cy + boltH * 0.04);
-                ctx.lineTo(cx + boltW * 0.04, cy + boltH * 0.04);
-                ctx.lineTo(cx - boltW * 0.14, cy + boltH * 0.5);
-                ctx.lineTo(cx + boltW * 0.44, cy - boltH * 0.04);
-                ctx.lineTo(cx - boltW * 0.04, cy - boltH * 0.04);
-                ctx.closePath();
+                roundedRectPath(ctx, ix, iy, maxIw, ih, Math.max(1, ih * 0.34));
                 ctx.fill();
-            } else if (root.clampedPct > 0) {
-                // bottom-to-top fill proportional to percentage when unplugged
-                const pad = sw * 1.15;
-                const ix = bx + pad;
-                const iy = by + pad;
-                const iw = Math.max(0, bw - pad * 2);
-                const maxIh = Math.max(0, bh - pad * 2);
-                const fh = maxIh * (root.clampedPct / 100);
+                ctx.restore();
+            }
 
-                if (iw > 0.5 && fh > 0.5) {
-                    ctx.save();
-                    roundedRectPath(ctx, ix, iy, iw, maxIh, Math.max(1, br - pad * 0.7));
+            if (fw > 0.5 && ih > 0.5) {
+                ctx.save();
+                if (root.isCharging) {
+                    ctx.beginPath();
+                    ctx.moveTo(ix + ih * 0.42, iy);
+                    ctx.lineTo(ix + maxIw, iy);
+                    ctx.lineTo(ix + maxIw, iy + ih);
+                    ctx.lineTo(ix, iy + ih);
+                    ctx.closePath();
                     ctx.clip();
-                    ctx.fillStyle = root.fillColor;
-                    ctx.fillRect(ix, iy + (maxIh - fh), iw, fh);
+                } else {
+                    roundedRectPath(ctx, ix, iy, maxIw, ih, Math.max(1, ih * 0.34));
+                    ctx.clip();
+                }
+                ctx.fillStyle = root.isCharging ? root.chargingColor : root.fillColor;
+                ctx.fillRect(ix, iy, fw, ih);
+                ctx.restore();
+            }
+
+            // centered % number inside the inner pill when unplugged and showPercentage is enabled
+            if (!root.isCharging && root.showPercentage && maxIw > 0.5 && ih > 0.5) {
+                const fontSize = Math.max(9, Math.round(ih * (root.clampedPct >= 100 ? 0.78 : 0.88)));
+                ctx.font = "900 " + fontSize + "px \"" + Styling.defaultFont + "\"";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+
+                const textX = ix + maxIw / 2 - Math.max(0.5, maxIw * 0.045);
+                const textY = iy + ih / 2 + Math.max(0.5, ih * 0.05);
+
+                if (fw < maxIw) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(ix + fw, iy, maxIw - fw, ih);
+                    ctx.clip();
+                    ctx.fillStyle = root.color;
+                    ctx.fillText(root.pctText, textX, textY);
+                    ctx.restore();
+                }
+
+                if (fw > 0.5) {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(ix, iy, fw, ih);
+                    ctx.clip();
+                    ctx.globalCompositeOperation = "destination-out";
+                    ctx.fillStyle = "#000000";
+                    ctx.fillText(root.pctText, textX, textY);
                     ctx.restore();
                 }
             }
+
+            // top-left lightning bolt + accent dot when charging
+            if (root.isCharging) {
+                ctx.fillStyle = root.color;
+                ctx.beginPath();
+                ctx.arc(bx + bw * 0.29, by, sw * 0.52, 0, Math.PI * 2);
+                ctx.fill();
+
+                traceBolt(ctx, bx + sw * 0.15, by + bh * 0.24, bh * 0.50, bh * 0.72);
+                ctx.fill();
+            }
         }
 
-        property var _triggers: [root.clampedPct, root.isCharging, root.color, root.fillColor, root.width, root.height]
+        property var _triggers: [root.clampedPct, root.isCharging, root.showPercentage, root.color, root.fillColor, root.chargingColor, root.width, root.height]
         on_TriggersChanged: canvas.requestPaint()
     }
 }

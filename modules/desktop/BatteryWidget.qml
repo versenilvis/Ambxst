@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import qs.modules.theme
 import qs.modules.components
 import qs.modules.services
@@ -29,6 +30,7 @@ BaseWidget {
     cornerRadius: 20
 
     readonly property bool wideMode: width > height * 1.65
+    readonly property bool isLaptopOnly: Quickshell.screens.length === 1 && (Quickshell.screens[0]?.name ?? "").toLowerCase().startsWith("edp")
 
     component BatteryRingSlot: Item {
         id: slot
@@ -98,24 +100,25 @@ BaseWidget {
             on_TriggersChanged: ringCanvas.requestPaint()
         }
 
-        Text {
+        SvgIcon {
             anchors.centerIn: parent
-            visible: !slot.useBatteryGlyph || slot.isCharging
-            text: (slot.useBatteryGlyph && slot.isCharging) ? Icons.lightning : slot.glyph
-            font.family: Icons.fontFill
-            font.pixelSize: Math.max(12, Math.round(slot.ringSize * 0.27))
+            visible: !slot.useBatteryGlyph
+            source: slot.glyph
+            size: Math.max(12, Math.round(slot.ringSize * 0.27))
             color: slot.available ? Colors.overBackground : Colors.outline
             opacity: slot.available ? 1.0 : 0.28
         }
 
         BatteryGlyph {
             anchors.centerIn: parent
-            visible: slot.useBatteryGlyph && !slot.isCharging
-            size: Math.max(12, Math.round(slot.ringSize * 0.26))
+            visible: slot.useBatteryGlyph
+            size: root.isLaptopOnly ? Math.max(16, Math.round(slot.ringSize * 0.28)) : Math.max(12, Math.round(slot.ringSize * 0.23))
             percentage: slot.percentage
-            isCharging: false
+            isCharging: slot.isCharging
+            showPercentage: root.isLaptopOnly
             color: slot.available ? Colors.overBackground : Colors.outline
             fillColor: slot.available ? Colors.overBackground : Colors.outline
+            chargingColor: slot.available ? Colors.overBackground : Colors.outline
             opacity: slot.available ? 1.0 : 0.28
         }
 
@@ -139,7 +142,7 @@ BaseWidget {
             available: Battery.available
             percentage: Battery.percentage
             isCharging: Battery.isCharging || Battery.isPluggedIn
-            glyph: Battery.getBatteryIcon()
+            glyph: Qt.resolvedUrl("../../assets/icons/streamline/lightning.svg")
             useBatteryGlyph: true
             deviceLabel: "Laptop"
         }
@@ -148,7 +151,7 @@ BaseWidget {
             available: Battery.mouseAvailable
             percentage: Battery.mousePercentage
             isCharging: Battery.mouseCharging
-            glyph: Icons.mouse
+            glyph: Qt.resolvedUrl("../../assets/icons/streamline/mouse.svg")
             deviceLabel: Battery.mouseModel
         }
 
@@ -156,7 +159,7 @@ BaseWidget {
             available: Battery.keyboardAvailable
             percentage: Battery.keyboardPercentage
             isCharging: Battery.keyboardCharging
-            glyph: Icons.keyboard
+            glyph: Qt.resolvedUrl("../../assets/icons/streamline/keyboard.svg")
             deviceLabel: Battery.keyboardModel
         }
 
@@ -164,7 +167,7 @@ BaseWidget {
             available: Battery.headphonesAvailable
             percentage: Battery.headphonesPercentage
             isCharging: Battery.headphonesCharging
-            glyph: Icons.headphones
+            glyph: Qt.resolvedUrl("../../assets/icons/streamline/earpods.svg")
             deviceLabel: Battery.headphonesModel
         }
     }
