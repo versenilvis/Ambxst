@@ -1,8 +1,38 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use serde::{Deserialize, Serialize};
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 use crate::app_search::fff_match;
+
+fn deserialize_ordered_emojis<'de, D>(deserializer: D) -> Result<Vec<(String, RawEmojiInfo)>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    struct OrderedMapVisitor;
+    impl<'de> Visitor<'de> for OrderedMapVisitor {
+        type Value = Vec<(String, RawEmojiInfo)>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("an ordered map of emoji entries")
+        }
+
+        fn visit_map<M>(self, mut access: M) -> Result<Self::Value, M::Error>
+        where
+            M: MapAccess<'de>,
+        {
+            let mut entries = Vec::with_capacity(access.size_hint().unwrap_or(0));
+            while let Some((k, v)) = access.next_entry::<String, RawEmojiInfo>()? {
+                entries.push((k, v));
+            }
+            Ok(entries)
+        }
+    }
+    deserializer.deserialize_map(OrderedMapVisitor)
+}
+
+#[derive(Deserialize)]
+struct OrderedEmojiFile(#[serde(deserialize_with = "deserialize_ordered_emojis")] Vec<(String, RawEmojiInfo)>);
 
 #[derive(Deserialize, Debug)]
 struct RawEmojiInfo {
@@ -56,8 +86,8 @@ impl EmojiManager {
         let mut groups: HashMap<String, Vec<EmojiItem>> = HashMap::new();
 
         if let Some(content) = file_content {
-            if let Ok(raw_map) = serde_json::from_str::<HashMap<String, RawEmojiInfo>>(&content) {
-                for (em, info) in raw_map {
+            if let Ok(OrderedEmojiFile(raw_list)) = serde_json::from_str::<OrderedEmojiFile>(&content) {
+                for (em, info) in raw_list {
                     let name = info.name.unwrap_or_default();
                     let slug = info.slug.unwrap_or_default();
                     let group = info.group.unwrap_or_else(|| "Other".to_string());

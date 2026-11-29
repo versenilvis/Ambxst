@@ -16,7 +16,7 @@ Singleton {
     property bool wifiScanning: false
     property bool wifiConnecting: connectProc.running
     property WifiAccessPoint wifiConnectTarget: null
-    readonly property list<WifiAccessPoint> wifiNetworks: []
+    property var wifiNetworks: []
     readonly property WifiAccessPoint active: wifiNetworks.find(n => n.active) ?? null
     property var friendlyWifiNetworks: []
     property string wifiStatus: "disconnected"
@@ -63,28 +63,39 @@ Singleton {
             return;
         }
 
-        const incoming = Array.isArray(netState.networks) ? netState.networks : [];
-        const rNetworks = root.wifiNetworks;
-        const destroyed = rNetworks.filter(rn => !incoming.find(n => n.frequency === rn.frequency && n.ssid === rn.ssid && n.bssid === rn.bssid));
-        for (const network of destroyed) {
-            const idx = rNetworks.indexOf(network);
-            if (idx >= 0) {
-                rNetworks.splice(idx, 1);
-                network.destroy();
+        const incoming = (netState.networks && netState.networks.length !== undefined) ? netState.networks : [];
+        const rNetworks = [...root.wifiNetworks];
+        const nextNetworks = [];
+        for (let i = 0; i < rNetworks.length; i++) {
+            const rn = rNetworks[i];
+            let found = false;
+            for (let j = 0; j < incoming.length; j++) {
+                const n = incoming[j];
+                if (n.frequency === rn.frequency && n.ssid === rn.ssid && n.bssid === rn.bssid) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                rn.destroy();
+            } else {
+                nextNetworks.push(rn);
             }
         }
 
-        for (const network of incoming) {
-            const match = rNetworks.find(n => n.frequency === network.frequency && n.ssid === network.ssid && n.bssid === network.bssid);
+        for (let j = 0; j < incoming.length; j++) {
+            const network = incoming[j];
+            const match = nextNetworks.find(n => n.frequency === network.frequency && n.ssid === network.ssid && n.bssid === network.bssid);
             if (match) {
                 match.lastIpcObject = network;
             } else {
-                rNetworks.push(apComp.createObject(root, {
+                nextNetworks.push(apComp.createObject(root, {
                     lastIpcObject: network
                 }));
             }
         }
 
+        root.wifiNetworks = nextNetworks;
         root.wifiScanning = false;
         root.updateFriendlyNetworks();
     }

@@ -48,6 +48,9 @@ Singleton {
                     connected: false
                     onConnectedChanged: {
                         root.daemonConnected = connected;
+                        if (!connected && !daemonProc.running) {
+                            daemonProc.running = true;
+                        }
                     }
                     parser: SplitParser {
                         splitMarker: "\\n"
@@ -57,6 +60,9 @@ Singleton {
                     }
                     onError: error => {
                         console.warn("DaemonClient: Socket error: " + error);
+                        if (!daemonProc.running) {
+                            daemonProc.running = true;
+                        }
                     }
                 }
             `, root);
@@ -124,12 +130,15 @@ Singleton {
         }
     }
 
-    // reconnect loop
+    // reconnect loop (also respawns ambxst-daemon if it exited or was killed)
     property Timer reconnectTimer: Timer {
         interval: 2000
         running: !root.daemonConnected
         repeat: true
         onTriggered: {
+            if (!daemonProc.running) {
+                daemonProc.running = true;
+            }
             root.connectSocket();
         }
     }

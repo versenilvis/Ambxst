@@ -54,16 +54,16 @@ pub async fn get_network_state(conn: &Connection) -> NetworkState {
     state.wifi_enabled = nm.get_property::<bool>("WirelessEnabled").await.unwrap_or(false);
     let connectivity: u32 = nm.get_property("Connectivity").await.unwrap_or(4);
 
-    // read active connection name
+    // read active wireless connection name (skip tailscale0 / docker0 / bridges)
     if let Ok(active_conns) = nm.get_property::<Vec<OwnedObjectPath>>("ActiveConnections").await {
         for ac_path in active_conns {
             if let Ok(ac) = zbus::Proxy::new(conn, NM_SERVICE, ac_path, NM_ACTIVE_CONN_IFACE).await {
                 let ac_state: u32 = ac.get_property("State").await.unwrap_or(0);
-                if ac_state == 2 {
+                let ac_type: String = ac.get_property("Type").await.unwrap_or_default();
+                if ac_state == 2 && ac_type == "802-11-wireless" {
                     if let Ok(id) = ac.get_property::<String>("Id").await {
-                        if state.network_name.is_empty() {
-                            state.network_name = id;
-                        }
+                        state.network_name = id;
+                        break;
                     }
                 }
             }
@@ -89,13 +89,12 @@ pub async fn get_network_state(conn: &Connection) -> NetworkState {
                 if !state.wifi_enabled || dev_state <= 20 {
                     state.wifi_status = "disabled".to_string();
                 } else if dev_state == 100 {
-                    if connectivity == 3 {
-                        state.wifi = false;
-                        state.wifi_status = "limited".to_string();
+                    state.wifi = true;
+                    state.wifi_status = if connectivity == 3 {
+                        "limited".to_string()
                     } else {
-                        state.wifi = true;
-                        state.wifi_status = "connected".to_string();
-                    }
+                        "connected".to_string()
+                    };
                 } else if (40..=90).contains(&dev_state) {
                     state.wifi_status = "connecting".to_string();
                 } else {

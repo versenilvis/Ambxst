@@ -18,7 +18,7 @@ Singleton {
     signal deviceConnected(string address, string name)
     signal deviceDisconnected(string address, string name)
 
-    readonly property list<BluetoothDevice> devices: []
+    property var devices: []
     property list<var> friendlyDeviceList: []
 
     function updateFriendlyList() {
@@ -36,30 +36,39 @@ Singleton {
         root.enabled = btState.enabled === true;
         root.discovering = btState.discovering === true;
 
-        const incoming = Array.isArray(btState.devices) ? btState.devices : [];
-        const rDevices = root.devices;
+        const incoming = (btState.devices && btState.devices.length !== undefined) ? btState.devices : [];
+        const prevDevices = [...root.devices];
+        const nextDevices = [];
 
         // remove devices no longer present
-        const toRemove = rDevices.filter(rd => !incoming.find(d => d.address === rd.address));
-        for (const dev of toRemove) {
-            const idx = rDevices.indexOf(dev);
-            if (idx >= 0) {
-                rDevices.splice(idx, 1);
-                dev.destroy();
+        for (let i = 0; i < prevDevices.length; i++) {
+            const rd = prevDevices[i];
+            let found = false;
+            for (let j = 0; j < incoming.length; j++) {
+                if (incoming[j].address === rd.address) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                rd.destroy();
+            } else {
+                nextDevices.push(rd);
             }
         }
 
         // add or update devices from daemon snapshot
         const currentConnected = [];
-        for (const item of incoming) {
+        for (let j = 0; j < incoming.length; j++) {
+            const item = incoming[j];
             if (!item || !item.address) continue;
-            let dev = rDevices.find(d => d.address === item.address);
+            let dev = nextDevices.find(d => d.address === item.address);
             if (!dev) {
                 dev = deviceComp.createObject(root, {
                     address: item.address,
                     name: item.name || "Unknown"
                 });
-                rDevices.push(dev);
+                nextDevices.push(dev);
             }
             dev.name = item.name || "Unknown";
             dev.icon = item.icon || "bluetooth";
@@ -73,6 +82,8 @@ Singleton {
                 currentConnected.push({ address: dev.address, name: dev.name });
             }
         }
+
+        root.devices = nextDevices;
 
         root.connectedDeviceList = currentConnected;
         root.connectedDevices = currentConnected.length;
@@ -91,7 +102,7 @@ Singleton {
             }
             for (const addr of prevAddrs) {
                 if (!currentAddrs.includes(addr)) {
-                    const prevDev = rDevices.find(d => d.address === addr);
+                    const prevDev = nextDevices.find(d => d.address === addr);
                     root.deviceDisconnected(addr, prevDev ? prevDev.name : "");
                 }
             }
