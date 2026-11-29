@@ -13,6 +13,8 @@ Item {
     signal iconClicked
 
     property string icon: ""
+    property url svgSource: ""
+    property int svgSize: 16
     property real sliderValue: 0
     property color progressColor: Styling.srItem("overprimary")
     property bool wavy: false
@@ -78,6 +80,7 @@ Item {
 
             Text {
                 id: iconText
+                visible: root.svgSource.toString().length === 0
                 anchors.centerIn: parent
                 text: root.icon
                 font.family: Icons.font
@@ -92,6 +95,16 @@ Item {
                         duration: Config.animDuration / 2
                     }
                 }
+            }
+
+            SvgIcon {
+                visible: root.svgSource.toString().length > 0
+                anchors.centerIn: parent
+                source: root.svgSource
+                size: root.svgSize
+                color: iconMouseArea.containsMouse ? Styling.srItem("overprimary") : Colors.overBackground
+                rotation: root._animatedIconRotation
+                scale: root._animatedIconScale
             }
 
             MouseArea {

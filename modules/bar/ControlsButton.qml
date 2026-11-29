@@ -18,6 +18,14 @@ Item {
     // Popup visibility state (tracks intent, not animation)
     property bool popupOpen: controlsPopup.isOpen
 
+    readonly property url outputIconSource: {
+        if (Audio.muted)
+            return Qt.resolvedUrl("../../assets/icons/streamline/volume-mute.svg");
+        if (Audio.isHeadphones)
+            return Qt.resolvedUrl("../../assets/icons/streamline/headphones.svg");
+        return Qt.resolvedUrl("../../assets/icons/streamline/speaker.svg");
+    }
+
     Layout.preferredWidth: 36
     Layout.preferredHeight: 36
     Layout.fillWidth: vertical
@@ -50,7 +58,9 @@ Item {
 
         SvgIcon {
             anchors.centerIn: parent
-            source: Qt.resolvedUrl("../../assets/icons/streamline/media.svg")
+            source: Qt.resolvedUrl(Audio.isHeadphones
+                ? "../../assets/icons/streamline/headphones.svg"
+                : "../../assets/icons/streamline/speaker.svg")
             size: 16
             color: root.popupOpen ? buttonBg.item : Colors.overBackground
         }
@@ -87,18 +97,7 @@ Item {
                 Layout.preferredHeight: 36
                 Layout.rightMargin: 8
 
-                icon: {
-                    if (Audio.muted)
-                        return Icons.speakerSlash;
-                    const vol = Audio.volume;
-                    if (vol < 0.01)
-                        return Icons.speakerX;
-                    if (vol < 0.19)
-                        return Icons.speakerNone;
-                    if (vol < 0.49)
-                        return Icons.speakerLow;
-                    return Icons.speakerHigh;
-                }
+                svgSource: root.outputIconSource
                 sliderValue: Audio.volume
                 progressColor: Audio.muted ? Colors.outline : Styling.srItem("overprimary")
                 wavy: true
@@ -126,7 +125,8 @@ Item {
                 Layout.preferredHeight: 36
                 Layout.rightMargin: 8
 
-                icon: Audio.micMuted ? Icons.micSlash : Icons.mic
+                svgSource: Qt.resolvedUrl("../../assets/icons/streamline/mic.svg")
+                opacity: Audio.micMuted ? 0.55 : 1.0
                 sliderValue: Audio.micVolume
                 progressColor: Audio.micMuted ? Colors.outline : Styling.srItem("overprimary")
                 wavy: true
@@ -156,14 +156,15 @@ Item {
 
                 property var currentMonitor: Brightness.getMonitorForScreen(root.bar.screen)
 
-                icon: Icons.sun
+                svgSource: Qt.resolvedUrl("../../assets/icons/streamline/brightness.svg")
+                svgSize: 19
                 sliderValue: currentMonitor?.brightness ?? 0.5
                 progressColor: Styling.srItem("overprimary")
                 wavy: true
                 wavyAmplitude: 1.5 * sliderValue
                 wavyFrequency: 8.0 * sliderValue
                 iconRotation: (sliderValue / 1.0) * 180
-                iconScale: 0.8 + (sliderValue / 1.0) * 0.2
+                iconScale: 0.9 + (sliderValue / 1.0) * 0.15
 
                 onValueChanged: newValue => {
                     if (Brightness.syncBrightness) {

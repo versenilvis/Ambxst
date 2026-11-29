@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Pipewire
 import qs.modules.services
 
@@ -23,6 +24,76 @@ Singleton {
     property bool muted: sink?.audio?.muted ?? false
     property real micVolume: source?.audio?.volume ?? 0
     property bool micMuted: source?.audio?.muted ?? false
+    property bool isHeadphones: false
+
+    Component.onCompleted: outputCheckProcess.running = true
+    onSinkChanged: outputCheckTimer.restart()
+
+    Timer {
+        id: outputCheckTimer
+        interval: 60
+        onTriggered: {
+            if (!outputCheckProcess.running) {
+                outputCheckProcess.running = true;
+            }
+        }
+    }
+
+    Process {
+        id: pactlSubscribeProcess
+        running: true
+        command: ["pactl", "subscribe"]
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.includes("sink") || line.includes("server") || line.includes("card")) {
+                    outputCheckTimer.restart();
+                }
+            }
+        }
+    }
+
+    Process {
+        id: outputCheckProcess
+        command: ["sh", "-c", "pactl get-default-sink; pactl -f json list sinks"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim();
+                const nl = raw.indexOf("\n");
+                if (nl === -1) return;
+
+                const defaultName = raw.slice(0, nl).trim();
+                const jsonStr = raw.slice(nl + 1).trim();
+                try {
+                    const sinks = JSON.parse(jsonStr);
+                    let target = sinks.find(s => s.name === defaultName);
+                    if (!target || target.name === "easyeffects_sink") {
+                        target = sinks.find(s => s.name !== "easyeffects_sink" && s.state === "RUNNING")
+                            || sinks.find(s => s.name !== "easyeffects_sink")
+                            || target;
+                    }
+                    if (!target) return;
+
+                    const port = (target.active_port || "").toLowerCase();
+                    const name = (target.name || "").toLowerCase();
+                    const desc = (target.description || "").toLowerCase();
+                    const form = (target.properties?.["device.form_factor"] || "").toLowerCase();
+                    const icon = (target.properties?.["device.icon_name"] || "").toLowerCase();
+
+                    root.isHeadphones = port.includes("headphone")
+                        || port.includes("headset")
+                        || port.includes("earphone")
+                        || form === "headphone"
+                        || form === "headset"
+                        || form === "hands-free"
+                        || icon.includes("headphone")
+                        || icon.includes("headset")
+                        || (name.startsWith("bluez") && (desc.includes("pods") || desc.includes("buds") || desc.includes("head")));
+                } catch (e) {
+                    console.warn("Audio: failed to parse sink output", e);
+                }
+            }
+        }
+    }
 
     // Volume protection settings (persisted via StateService)
     property bool protectionEnabled: true
