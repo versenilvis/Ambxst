@@ -62,16 +62,17 @@ Item {
 
             WifiGlyph {
                 size: 15
-                strength: NetworkService.networkStrength
-                connected: NetworkService.wifi || NetworkService.ethernet
+                strength: NetworkService.networkStrength || NetworkService.active?.strength || 0
+                connected: NetworkService.wifi || NetworkService.ethernet || (NetworkService.active !== null)
                 enabled: NetworkService.wifiEnabled || NetworkService.ethernet
                 color: root.popupOpen ? buttonBg.item : Colors.overBackground
             }
 
 
             Text {
-                visible: NetworkService.wifi && NetworkService.networkName !== ""
-                text: NetworkService.networkName
+                readonly property string resolvedName: NetworkService.networkName || NetworkService.active?.ssid || ""
+                visible: (NetworkService.wifi || NetworkService.active !== null) && resolvedName !== ""
+                text: resolvedName
                 font.family: Styling.defaultFont
                 font.pixelSize: Config.theme.fontSize
                 font.bold: true
@@ -83,8 +84,8 @@ Item {
             visible: root.vertical
             anchors.centerIn: parent
             size: 16
-            strength: NetworkService.networkStrength
-            connected: NetworkService.wifi || NetworkService.ethernet
+            strength: NetworkService.networkStrength || NetworkService.active?.strength || 0
+            connected: NetworkService.wifi || NetworkService.ethernet || (NetworkService.active !== null)
             enabled: NetworkService.wifiEnabled || NetworkService.ethernet
             color: root.popupOpen ? buttonBg.item : Colors.overBackground
         }

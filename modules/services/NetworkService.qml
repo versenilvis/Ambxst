@@ -98,6 +98,18 @@ Singleton {
         root.wifiNetworks = nextNetworks;
         root.wifiScanning = false;
         root.updateFriendlyNetworks();
+
+        // fallback: if daemon reported an intermediate state while an AP is active, re-query once after 1s
+        if (root.wifiEnabled && (root.wifiStatus === "connecting" || (root.active && (!root.wifi || root.networkName === "")))) {
+            stateSyncTimer.restart();
+        }
+    }
+
+    Timer {
+        id: stateSyncTimer
+        interval: 1000
+        repeat: false
+        onTriggered: root.update()
     }
 
     function enableWifi(enabled = true): void {
