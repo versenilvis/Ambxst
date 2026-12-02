@@ -33,6 +33,7 @@ Item {
         id: mouseArea
         anchors.fill: parent
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onClicked: {
             if (root.isOutput) {
                 Audio.setDefaultSink(root.node);

@@ -718,6 +718,7 @@ Rectangle {
                         id: skinToneMouse
                         anchors.fill: parent
                         hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (root.activeSkinToneEmoji) {
                                 root.copyEmoji(root.activeSkinToneEmoji, modelData.modifier);

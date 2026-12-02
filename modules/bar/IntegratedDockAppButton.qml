@@ -196,6 +196,7 @@ Button {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.MiddleButton | Qt.RightButton
+        cursorShape: root.isSeparator ? Qt.ArrowCursor : Qt.PointingHandCursor
 
         onClicked: mouse => {
             if (root.isSeparator)

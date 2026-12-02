@@ -16,6 +16,7 @@ MouseArea {
     property int trayItemSize: 20
 
     acceptedButtons: Qt.LeftButton | Qt.RightButton
+    cursorShape: Qt.PointingHandCursor
     Layout.fillHeight: bar.orientation === "horizontal"
     implicitWidth: trayItemSize
     implicitHeight: trayItemSize

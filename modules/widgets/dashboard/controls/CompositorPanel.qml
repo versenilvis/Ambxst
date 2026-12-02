@@ -435,6 +435,7 @@ Item {
                     id: mouseAreaAdd
                     anchors.fill: parent
                     hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         let newColors = [...gradientRow.colors];
                         // Duplicate last color or default to primary

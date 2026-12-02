@@ -1566,6 +1566,7 @@ Item {
                                     MouseArea {
                                         anchors.fill: parent
                                         hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
                                         onClicked: root.cancelDeleteMode()
                                         onEntered: root.deleteButtonIndex = 0
                                     }
@@ -1600,6 +1601,7 @@ Item {
                                     MouseArea {
                                         anchors.fill: parent
                                         hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
                                         onClicked: root.confirmDeleteNote()
                                         onEntered: root.deleteButtonIndex = 1
                                     }
@@ -1872,6 +1874,7 @@ Item {
                                 MouseArea {
                                     anchors.fill: parent
                                     hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: root.cancelRenameMode()
                                     onEntered: root.renameButtonIndex = 0
                                 }
@@ -1907,6 +1910,7 @@ Item {
                                 MouseArea {
                                     anchors.fill: parent
                                     hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
                                     onClicked: root.confirmRenameNote()
                                     onEntered: root.renameButtonIndex = 1
                                 }

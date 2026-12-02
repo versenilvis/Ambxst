@@ -943,6 +943,7 @@ Item {
                         id: clearButtonMouseArea
                         anchors.fill: parent
                         hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
 
                         onClicked: {
                             if (root.clearButtonConfirmState) {
@@ -1490,6 +1491,7 @@ Item {
                                         MouseArea {
                                             anchors.fill: parent
                                             hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: root.cancelDeleteMode()
                                             onEntered: {
                                                 root.deleteButtonIndex = 0;
@@ -1527,6 +1529,7 @@ Item {
                                         MouseArea {
                                             anchors.fill: parent
                                             hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: root.confirmDeleteItem()
                                             onEntered: {
                                                 root.deleteButtonIndex = 1;
@@ -1644,6 +1647,7 @@ Item {
                                         MouseArea {
                                             anchors.fill: parent
                                             hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: root.cancelAliasMode()
                                             onEntered: {
                                                 root.aliasButtonIndex = 0;
@@ -1681,6 +1685,7 @@ Item {
                                         MouseArea {
                                             anchors.fill: parent
                                             hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
                                             onClicked: root.confirmAliasItem()
                                             onEntered: {
                                                 root.aliasButtonIndex = 1;
