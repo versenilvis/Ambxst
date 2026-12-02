@@ -23,7 +23,26 @@ WlSessionLockSurface {
     property string errorMessage: ""
     property int failLockSecondsLeft: 0
     property string currentUsername: "user"
-    property bool enableScreencopy: false
+
+    readonly property string defaultWallpaper: decodeURIComponent(Qt.resolvedUrl("../../assets/wallpapers_example/05-ambxst-blobs-purple.png").toString().replace("file://", ""))
+
+    FileView {
+        id: wallpaperConfig
+        path: Quickshell.dataPath("wallpapers.json")
+
+        JsonAdapter {
+            property string currentWall: ""
+            property string wallPath: ""
+        }
+    }
+
+    readonly property string wallpaperSource: {
+        const customWall = wallpaperConfig.adapter?.currentWall;
+        if (customWall && customWall.length > 0) {
+            return customWall;
+        }
+        return defaultWallpaper;
+    }
 
     color: Colors.background
 
@@ -41,34 +60,44 @@ WlSessionLockSurface {
         onPressed: passwordInput.forceActiveFocus()
     }
 
-    Loader {
-        id: screencopyLoader
+    Image {
+        id: lockWallpaper
         anchors.fill: parent
-        active: enableScreencopy
-        sourceComponent: Component {
-            ScreencopyView {
-                captureSource: root.screen
-                live: false
-                paintCursor: false
-                visible: startAnim
-                z: 0
+        visible: false
+        source: root.wallpaperSource ? ("file://" + root.wallpaperSource) : ""
+        sourceSize.width: 480
+        sourceSize.height: 300
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: false
+        smooth: true
+        cache: true
+    }
 
-                property real zoomScale: startAnim ? 1.25 : 1.0
+    MultiEffect {
+        id: lockWallpaperBlur
+        anchors.fill: parent
+        z: 0
+        visible: GlobalStates.lockscreenVisible
+        source: lockWallpaper
+        autoPaddingEnabled: false
+        blurEnabled: true
+        blurMax: 64
+        blur: 1.0
 
-                transform: Scale {
-                    origin.x: width / 2
-                    origin.y: height / 2
-                    xScale: zoomScale
-                    yScale: zoomScale
-                }
+        property real zoomScale: root.startAnim ? 1.08 : 1.0
 
-                Behavior on zoomScale {
-                    enabled: Config.animDuration > 0
-                    NumberAnimation {
-                        duration: Config.animDuration * 2
-                        easing.type: Easing.OutExpo
-                    }
-                }
+        transform: Scale {
+            origin.x: lockWallpaperBlur.width / 2
+            origin.y: lockWallpaperBlur.height / 2
+            xScale: lockWallpaperBlur.zoomScale
+            yScale: lockWallpaperBlur.zoomScale
+        }
+
+        Behavior on zoomScale {
+            enabled: Config.animDuration > 0
+            NumberAnimation {
+                duration: Config.animDuration * 2
+                easing.type: Easing.OutExpo
             }
         }
     }
@@ -195,8 +224,8 @@ WlSessionLockSurface {
         }
 
         Timer {
-            interval: 1000
-            running: true
+            interval: 15000
+            running: GlobalStates.lockscreenVisible
             repeat: true
             onTriggered: {
                 hoursText.text = Qt.formatTime(new Date(), "hh");
@@ -651,40 +680,10 @@ WlSessionLockSurface {
     }
 
     Component.onCompleted: {
-        root.currentUsername = Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user"
-        captureDelayTimer.start();
-    }
-
-    Timer {
-        id: captureDelayTimer
-        interval: 200
-        repeat: false
-        onTriggered: {
-            if (root.screen && GlobalStates.lockscreenTimestamp > 0 && (Date.now() - GlobalStates.lockscreenTimestamp < 2000)) {
-                enableScreencopy = true;
-                Qt.callLater(() => {
-                    if (screencopyLoader.item) {
-                        try {
-                            screencopyLoader.item.captureFrame();
-                        } catch(e) {
-                            console.warn("failed to capture lockscreen frame: " + e)
-                        }
-                    }
-                    screencopyUnloadTimer.start();
-                });
-            }
-            startAnim = true;
-            passwordInput.forceActiveFocus();
-        }
-    }
-
-    Timer {
-        id: screencopyUnloadTimer
-        interval: 2000
-        repeat: false
-        onTriggered: {
-            enableScreencopy = false;
-        }
+        root.currentUsername = Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user";
+        startAnim = true;
+        passwordInput.forceActiveFocus();
+        focusKeepTimer.restart();
     }
 
     // auto-focus recovery after sleep or monitor wake
@@ -692,9 +691,13 @@ WlSessionLockSurface {
         target: GlobalStates
         function onLockscreenVisibleChanged() {
             if (GlobalStates.lockscreenVisible) {
+                hoursText.text = Qt.formatTime(new Date(), "hh");
+                minutesText.text = Qt.formatTime(new Date(), "mm");
                 startAnim = true;
                 passwordInput.forceActiveFocus();
                 focusKeepTimer.restart();
+            } else {
+                focusKeepTimer.stop();
             }
         }
     }

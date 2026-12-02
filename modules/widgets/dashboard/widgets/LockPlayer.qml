@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Effects
+import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 import Quickshell.Services.Mpris
 import qs.modules.theme
@@ -12,17 +14,46 @@ StyledRect {
     id: lockPlayer
     variant: "bg"
 
-    property bool isPlaying: MprisController.activePlayer?.playbackState === MprisPlaybackState.Playing
-    property real position: MprisController.activePlayer?.position ?? 0.0
-    property real length: MprisController.activePlayer?.length ?? 1.0
-    property bool hasArtwork: (MprisController.activePlayer?.trackArtUrl ?? "") !== ""
+    property string lastTitle: ""
+    property string lastArtist: ""
+    property string lastArtUrl: ""
+    property real lastPosition: 0.0
+    property real lastLength: 1.0
 
-    visible: MprisController.activePlayer !== null
+    FileView {
+        id: mediaCacheFile
+        path: Quickshell.dataPath("last-media-widget.json")
+        onLoaded: {
+            const raw = text();
+            if (raw.trim().length > 0) {
+                try {
+                    const obj = JSON.parse(raw);
+                    if (obj.title) lockPlayer.lastTitle = obj.title;
+                    if (obj.artist) lockPlayer.lastArtist = obj.artist;
+                    if (obj.artUrl) lockPlayer.lastArtUrl = obj.artUrl;
+                    if (typeof obj.position === "number") lockPlayer.lastPosition = obj.position;
+                    if (typeof obj.length === "number" && obj.length > 0) lockPlayer.lastLength = obj.length;
+                } catch (e) {}
+            }
+        }
+    }
+
+    readonly property var player: MprisController.activePlayer
+    readonly property string displayTitle: (player && player.trackTitle) ? player.trackTitle : (lastTitle || "Nothing Playing")
+    readonly property string displayArtist: (player && player.trackArtist) ? player.trackArtist : lastArtist
+    readonly property string displayArtUrl: (player && player.trackArtUrl) ? player.trackArtUrl : lastArtUrl
+
+    property bool isPlaying: player?.playbackState === MprisPlaybackState.Playing
+    property real position: (player && player.length > 0) ? player.position : lastPosition
+    property real length: (player && player.length > 0) ? player.length : lastLength
+    property bool hasArtwork: displayArtUrl !== ""
+
+    visible: player !== null || lastTitle !== ""
     height: 96
     radius: Config.roundness > 0 ? (height / 2) * (Config.roundness / 16) : 0
 
     Timer {
-        running: lockPlayer.isPlaying && lockPlayer.visible
+        running: lockPlayer.isPlaying && lockPlayer.visible && GlobalStates.lockscreenVisible
         interval: 1000
         repeat: true
         onTriggered: {
@@ -43,7 +74,7 @@ StyledRect {
         id: noPlayerContainer
         anchors.fill: parent
         anchors.margins: 16
-        visible: !MprisController.activePlayer
+        visible: !MprisController.activePlayer && lockPlayer.lastTitle === ""
 
         WavyLine {
             id: noPlayerWavyLine
@@ -66,10 +97,6 @@ StyledRect {
                     easing.type: Easing.OutQuart
                 }
             }
-
-            FrameAnimation {
-                running: noPlayerWavyLine.visible
-            }
         }
     }
 
@@ -81,7 +108,7 @@ StyledRect {
         anchors.topMargin: 16
         anchors.bottomMargin: 16
         spacing: 16
-        visible: MprisController.activePlayer
+        visible: MprisController.activePlayer !== null || lockPlayer.lastTitle !== ""
 
         // Album artwork con botón de play/pause superpuesto
         Item {
@@ -98,10 +125,11 @@ StyledRect {
                 Image {
                     id: albumArt
                     anchors.fill: parent
-                    source: MprisController.activePlayer?.trackArtUrl ?? ""
+                    source: lockPlayer.displayArtUrl
                     sourceSize: Qt.size(128, 128)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
+                    cache: false
                     visible: false
                 }
 
@@ -193,7 +221,7 @@ StyledRect {
 
                 Text {
                     Layout.fillWidth: true
-                    text: MprisController.activePlayer?.trackTitle ?? "No hay reproducción activa"
+                    text: lockPlayer.displayTitle
                     textFormat: Text.PlainText
                     color: Colors.overBackground
                     font.pixelSize: Config.theme.fontSize
@@ -206,7 +234,7 @@ StyledRect {
 
                 Text {
                     Layout.fillWidth: true
-                    text: MprisController.activePlayer?.trackArtist ?? ""
+                    text: lockPlayer.displayArtist
                     textFormat: Text.PlainText
                     color: Colors.overBackground
                     font.pixelSize: Config.theme.fontSize
