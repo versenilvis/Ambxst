@@ -1285,7 +1285,9 @@ Item {
                             property bool isVerticalDrag: false
 
                             onEntered: {
-                                // Don't change selection if there's an expanded menu open or dragging or scrolling
+                                // Don't change selection if there's an expanded menu open or dragging or scrolling or cursor didn't move
+                                if (!GlobalStates.paletteHoverActive)
+                                    return;
                                 if (!root.deleteMode && root.expandedItemIndex === -1 && !isDraggingForReorder && !resultsList.isScrolling) {
                                     root.selectedIndex = index;
                                     resultsList.currentIndex = index;
@@ -1340,6 +1342,13 @@ Item {
                             }
 
                             onPositionChanged: mouse => {
+                                if (!pressed) {
+                                    if (GlobalStates.checkPaletteHover(this, mouse.x, mouse.y) && !root.deleteMode && root.expandedItemIndex === -1 && !isDraggingForReorder && !resultsList.isScrolling && resultsList.currentIndex !== index) {
+                                        root.selectedIndex = index;
+                                        resultsList.currentIndex = index;
+                                    }
+                                    return;
+                                }
                                 if (pressed && mouse.button !== Qt.RightButton) {
                                     let deltaX = mouse.x - startX;
                                     let deltaY = mouse.y - startY;

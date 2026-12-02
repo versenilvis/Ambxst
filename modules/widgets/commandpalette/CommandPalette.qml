@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
 import Quickshell.Io
+import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.modules.theme
 import qs.modules.components
@@ -15,15 +16,33 @@ import qs.modules.widgets.dashboard.widgets
 import qs.modules.widgets.dashboard.clipboard
 import qs.modules.widgets.dashboard.controls
 
-FloatingWindow {
+PanelWindow {
     id: root
 
+    screen: {
+        const focused = Hyprland.focusedMonitor;
+        if (focused && Quickshell.screens) {
+            for (let i = 0; i < Quickshell.screens.length; i++) {
+                if (Quickshell.screens[i].name === focused.name)
+                    return Quickshell.screens[i];
+            }
+        }
+        return Quickshell.screens && Quickshell.screens.length > 0 ? Quickshell.screens[0] : null;
+    }
+
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+
     visible: GlobalStates.commandPaletteVisible
-    title: "Command Palette"
     color: "transparent"
 
-    minimumSize: Qt.size(1000, 650)
-    maximumSize: Qt.size(1000, 650)
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
 
     readonly property int currentTab: GlobalStates.commandPaletteTab
     readonly property var tabModel: [
@@ -129,27 +148,30 @@ FloatingWindow {
         return null;
     }
 
+    property int _focusAttempts: 0
+
     Timer {
         id: focusRetryTimer
         interval: 40
-        repeat: false
+        repeat: true
         onTriggered: {
-            if (root.visible) {
-                Hyprland.dispatch("focuswindow title:^(Command Palette)$");
-                root.requestActivate();
-                sharedSearch.forceActiveFocus();
+            if (!root.visible || sharedSearch.activeFocus || root._focusAttempts >= 10) {
+                stop();
+                return;
             }
+            root._focusAttempts++;
+            sharedSearch.forceActiveFocus();
         }
     }
 
     function focusCurrentTab() {
-        Hyprland.dispatch("focuswindow title:^(Command Palette)$");
-        root.requestActivate();
+        root._focusAttempts = 0;
         Qt.callLater(() => sharedSearch.forceActiveFocus());
         focusRetryTimer.restart();
     }
 
     onVisibleChanged: {
+        GlobalStates.resetPaletteHover();
         if (visible) {
             focusCurrentTab();
             if (root.currentTab === 1 && clipboardLoader.item && typeof clipboardLoader.item.resetToTop === "function") {
@@ -241,13 +263,26 @@ FloatingWindow {
         }
     }
 
+    // click outside the palette card to dismiss
+    MouseArea {
+        anchors.fill: parent
+        onClicked: GlobalStates.commandPaletteVisible = false
+    }
+
     Rectangle {
         id: background
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: Math.min(1000, parent.width - 48)
+        height: Math.min(650, parent.height - 48)
         color: Colors.background
         radius: Styling.radius(0)
         border.width: 1
         border.color: Colors.surfaceContainer
+
+        MouseArea {
+            anchors.fill: parent
+            z: -1
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -285,7 +320,10 @@ FloatingWindow {
                     placeholderText: root.searchPlaceholders[root.currentTab]
                     text: ""
 
-                    onTextChanged: root.applySearch(text)
+                    onTextChanged: {
+                        GlobalStates.resetPaletteHover();
+                        root.applySearch(text);
+                    }
 
                     Keys.onEscapePressed: GlobalStates.commandPaletteVisible = false
 
@@ -313,6 +351,7 @@ FloatingWindow {
                     // hidden SearchInput's signals (navUp/navDown/navAccept), FilesTab
                     // exposes selectPrevious/selectNext/activateCurrent. Try both.
                     Keys.onUpPressed: event => {
+                        GlobalStates.resetPaletteHover();
                         const t = root.currentTabItem();
                         if (t && t.navUp)
                             t.navUp();
@@ -322,6 +361,7 @@ FloatingWindow {
                     }
 
                     Keys.onDownPressed: event => {
+                        GlobalStates.resetPaletteHover();
                         const t = root.currentTabItem();
                         if (t && t.navDown)
                             t.navDown();

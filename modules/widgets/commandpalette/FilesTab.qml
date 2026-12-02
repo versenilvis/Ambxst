@@ -130,10 +130,20 @@ Rectangle {
                     }
 
                     MouseArea {
+                        id: fileRowMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onEntered: resultsList.currentIndex = row.index
+                        onEntered: {
+                            if (GlobalStates.paletteHoverActive) {
+                                resultsList.currentIndex = row.index;
+                            }
+                        }
+                        onPositionChanged: mouse => {
+                            if (GlobalStates.checkPaletteHover(fileRowMouse, mouse.x, mouse.y)) {
+                                resultsList.currentIndex = row.index;
+                            }
+                        }
                         onClicked: root.openFile(row.modelData.path)
                     }
 

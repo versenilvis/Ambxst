@@ -247,6 +247,29 @@ Singleton {
     property bool lockscreenVisible: false
     property real lockscreenTimestamp: 0
 
+    // Command palette hover guard: ignore stationary cursor until deliberate pointer movement
+    property bool paletteHoverActive: false
+    property point paletteLastMousePos: Qt.point(-1, -1)
+
+    function resetPaletteHover() {
+        paletteHoverActive = false;
+        paletteLastMousePos = Qt.point(-1, -1);
+    }
+
+    function checkPaletteHover(item, x, y) {
+        if (!item) return false;
+        const pt = item.mapToGlobal(x, y);
+        if (paletteLastMousePos.x < 0) {
+            paletteLastMousePos = pt;
+            return false;
+        }
+        if (Math.abs(pt.x - paletteLastMousePos.x) >= 3 || Math.abs(pt.y - paletteLastMousePos.y) >= 3) {
+            paletteLastMousePos = pt;
+            paletteHoverActive = true;
+        }
+        return paletteHoverActive;
+    }
+
     onLockscreenVisibleChanged: {
         if (lockscreenVisible) {
             lockscreenTimestamp = Date.now();

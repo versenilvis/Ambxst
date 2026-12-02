@@ -724,9 +724,19 @@ Rectangle {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
                             onEntered: {
-                                if (resultsList.isScrolling)
+                                if (resultsList.isScrolling || !GlobalStates.paletteHoverActive)
                                     return;
                                 if (appLauncher.expandedItemIndex === -1) {
+                                    GlobalStates.launcherSelectedIndex = index;
+                                    appLauncher.selectedIndex = index;
+                                    resultsList.currentIndex = index;
+                                }
+                            }
+
+                            onPositionChanged: mouse => {
+                                if (resultsList.isScrolling || !GlobalStates.checkPaletteHover(mouseArea, mouse.x, mouse.y))
+                                    return;
+                                if (appLauncher.expandedItemIndex === -1 && resultsList.currentIndex !== index) {
                                     GlobalStates.launcherSelectedIndex = index;
                                     appLauncher.selectedIndex = index;
                                     resultsList.currentIndex = index;
