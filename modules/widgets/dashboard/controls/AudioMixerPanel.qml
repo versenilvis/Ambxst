@@ -222,7 +222,8 @@ Item {
                     AudioVolumeEntry {
                         Layout.fillWidth: true
                         node: root.showOutput ? Audio.sink : Audio.source
-                        icon: root.showOutput ? Icons.speakerHigh : Icons.mic
+                        icon: !root.showOutput ? Icons.mic
+                            : (Audio.isHeadphones ? Icons.headphones : Icons.speakerHigh)
                         isMainDevice: true
                     }
 

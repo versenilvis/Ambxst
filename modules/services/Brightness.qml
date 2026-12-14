@@ -73,6 +73,14 @@ Singleton {
         return monitors.find(m => m.screen === screen);
     }
 
+    function refresh(): void {
+        for (let i = 0; i < monitors.length; ++i) {
+            const mon = monitors[i];
+            if (mon)
+                mon.refresh();
+        }
+    }
+
     function increaseBrightness(): void {
         if (!Hyprland.focusedMonitor)
             return;
@@ -204,9 +212,15 @@ Singleton {
 
         function initialize() {
             monitor.ready = false;
+            refresh();
+        }
+
+        function refresh() {
             if (!useBrightnessctl && !isDdc)
                 return;
             if (isDdc && !busNum)
+                return;
+            if (initProc.running || setTimer.running)
                 return;
             initProc.command = isDdc ? ["ddcutil", "-b", busNum, "getvcp", "10", "--brief"] : ["sh", "-c", `echo "a b c $(brightnessctl g) $(brightnessctl m)"`];
             initProc.running = true;

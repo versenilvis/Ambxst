@@ -33,8 +33,9 @@ Singleton {
     IdleInhibitor {
         id: idleInhibitor
         window: PanelWindow {
-            implicitWidth: 0
-            implicitHeight: 0
+            implicitWidth: 1
+            implicitHeight: 1
+            exclusionMode: ExclusionMode.Ignore
             color: "transparent"
             anchors {
                 right: true

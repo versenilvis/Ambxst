@@ -53,7 +53,8 @@ Item {
 
         // Device icon
         Text {
-            text: root.isOutput ? Icons.speakerHigh : Icons.mic
+            text: !root.isOutput ? Icons.mic
+                : (Audio.isHeadphoneOutput(root.node.name) ? Icons.headphones : Icons.speakerHigh)
             font.family: Icons.font
             font.pixelSize: 18
             color: root.isSelected ? Styling.srItem("primary") : Colors.overBackground

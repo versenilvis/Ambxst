@@ -12,6 +12,7 @@ Item {
     property color color: Colors.overBackground
     property color fillColor: color
     property color chargingColor: Colors.green
+    property color textColor: '#0d0d0d'
 
     readonly property real clampedPct: Math.max(0, Math.min(100, percentage))
     readonly property string pctText: Math.round(clampedPct).toString()
@@ -102,7 +103,7 @@ Item {
             ctx.stroke();
 
             // inner pill fill
-            const pad = sw * 0.75;
+            const pad = sw * 0.6;
             const ix = bx + pad;
             const iy = by + pad;
             const maxIw = Math.max(0, bw - pad * 2);
@@ -112,7 +113,7 @@ Item {
 
             if (!root.isCharging && maxIw > 0.5 && ih > 0.5) {
                 ctx.save();
-                ctx.globalAlpha = 0.20;
+                ctx.globalAlpha = 0.65;
                 ctx.fillStyle = root.fillColor;
                 roundedRectPath(ctx, ix, iy, maxIw, ih, Math.max(1, ih * 0.34));
                 ctx.fill();
@@ -138,38 +139,6 @@ Item {
                 ctx.restore();
             }
 
-            // centered % number inside the inner pill when unplugged and showPercentage is enabled
-            if (!root.isCharging && root.showPercentage && maxIw > 0.5 && ih > 0.5) {
-                const fontSize = Math.max(9, Math.round(ih * (root.clampedPct >= 100 ? 0.78 : 0.88)));
-                ctx.font = "900 " + fontSize + "px \"" + Styling.defaultFont + "\"";
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-
-                const textX = ix + maxIw / 2 - Math.max(0.5, maxIw * 0.045);
-                const textY = iy + ih / 2 + Math.max(0.5, ih * 0.05);
-
-                if (fw < maxIw) {
-                    ctx.save();
-                    ctx.beginPath();
-                    ctx.rect(ix + fw, iy, maxIw - fw, ih);
-                    ctx.clip();
-                    ctx.fillStyle = root.color;
-                    ctx.fillText(root.pctText, textX, textY);
-                    ctx.restore();
-                }
-
-                if (fw > 0.5) {
-                    ctx.save();
-                    ctx.beginPath();
-                    ctx.rect(ix, iy, fw, ih);
-                    ctx.clip();
-                    ctx.globalCompositeOperation = "destination-out";
-                    ctx.fillStyle = "#000000";
-                    ctx.fillText(root.pctText, textX, textY);
-                    ctx.restore();
-                }
-            }
-
             // top-left lightning bolt + accent dot when charging
             if (root.isCharging) {
                 ctx.fillStyle = root.color;
@@ -182,7 +151,19 @@ Item {
             }
         }
 
-        property var _triggers: [root.clampedPct, root.isCharging, root.showPercentage, root.color, root.fillColor, root.chargingColor, root.width, root.height]
+        property var _triggers: [root.clampedPct, root.isCharging, root.color, root.fillColor, root.chargingColor, root.width, root.height]
         on_TriggersChanged: canvas.requestPaint()
+    }
+
+    Text {
+        visible: !root.isCharging && root.showPercentage
+        anchors.centerIn: parent
+        anchors.horizontalCenterOffset: -Math.max(0.5, root.width * 0.02)
+        text: root.pctText
+        font.family: Styling.defaultFont
+        font.pixelSize: Math.max(9, Math.round(root.height * (root.clampedPct >= 100 ? 0.52 : 0.72)))
+        font.weight: Font.ExtraBold
+        color: root.textColor
+        renderType: Text.NativeRendering
     }
 }

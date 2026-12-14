@@ -23,36 +23,17 @@ Item {
 
     readonly property color boldRed: Colors.red
     readonly property color boldYellow: Colors.yellow
-    readonly property color boldGreen: Colors.green
 
-    // Function to interpolate color between red, yellow, and green based on battery percentage
     function getBatteryColor() {
         if (!Battery.available)
             return Colors.overBackground;
 
         const pct = Battery.percentage;
-        if (pct <= 20)
+        if (pct < 10)
             return boldRed;
-        if (pct >= 80)
-            return boldGreen;
-
-        if (pct < 50) {
-            const ratio = (pct - 20) / (50 - 20);
-            return Qt.rgba(
-                boldRed.r + (boldYellow.r - boldRed.r) * ratio,
-                boldRed.g + (boldYellow.g - boldRed.g) * ratio,
-                boldRed.b + (boldYellow.b - boldRed.b) * ratio,
-                1
-            );
-        } else {
-            const ratio = (pct - 50) / (80 - 50);
-            return Qt.rgba(
-                boldYellow.r + (boldGreen.r - boldYellow.r) * ratio,
-                boldYellow.g + (boldGreen.g - boldYellow.g) * ratio,
-                boldYellow.b + (boldGreen.b - boldYellow.b) * ratio,
-                1
-            );
-        }
+        if (pct <= 20)
+            return boldYellow;
+        return Colors.overBackground;
     }
 
     Layout.preferredWidth: 36
@@ -100,7 +81,7 @@ Item {
             id: batteryGlyph
             anchors.centerIn: parent
             visible: Battery.available
-            size: root.isLaptopOnly ? 16 : 14
+            size: root.isLaptopOnly ? 18 : 14
             percentage: Battery.percentage
             isCharging: Battery.isPluggedIn
             showPercentage: root.isLaptopOnly
@@ -109,13 +90,20 @@ Item {
             chargingColor: root.popupOpen ? buttonBg.item : Colors.green
         }
 
+        Binding {
+            target: batteryGlyph
+            property: "textColor"
+            value: Styling.srItem("primary")
+            when: root.popupOpen
+        }
+
         Text {
             id: batteryIcon
             anchors.centerIn: parent
             visible: !Battery.available
             text: PowerProfile.getProfileIcon(PowerProfile.currentProfile)
             font.family: Icons.font
-            font.pixelSize: 17
+            font.pixelSize: 19
             color: root.popupOpen ? buttonBg.item : Colors.overBackground
 
             Behavior on color {

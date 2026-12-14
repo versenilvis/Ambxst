@@ -33,7 +33,9 @@ Singleton {
 
         onIsIdleChanged: {
             if (isIdle) {
-                idleTimer.start();
+                if (!CaffeineService.inhibit) {
+                    idleTimer.start();
+                }
             } else {
                 idleTimer.stop();
                 if (root.ignoreNextResume) {
@@ -76,12 +78,12 @@ Singleton {
     }
 
     function checkListeners() {
-        // Skip idle actions if media is playing (YouTube, Spotify, etc.)
-        if (Config.system.idle.general.inhibit_on_media && MprisController.isPlaying) {
+        // Skip idle actions if caffeine is active or media is playing
+        if (CaffeineService.inhibit || (Config.system.idle.general.inhibit_on_media && MprisController.isPlaying)) {
             if (root.triggeredListeners.length > 0) {
                 root.resetIdleState();
             }
-            root.elapsedIdleTime = 0; // Reset timer while media plays
+            root.elapsedIdleTime = 0;
             return;
         }
         
@@ -152,6 +154,22 @@ Singleton {
         );
         proc.cmd = cmd;
         proc.running = true;
+    }
+
+    Connections {
+        target: CaffeineService
+        function onInhibitChanged() {
+            if (CaffeineService.inhibit) {
+                idleTimer.stop();
+                if (root.triggeredListeners.length > 0) {
+                    root.resetIdleState();
+                } else {
+                    root.elapsedIdleTime = 0;
+                }
+            } else if (masterMonitor.isIdle) {
+                idleTimer.start();
+            }
+        }
     }
 
     Component.onCompleted: {

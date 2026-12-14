@@ -48,6 +48,9 @@ Item {
     HoverHandler {
         onHoveredChanged: {
             root.isHovered = hovered;
+            if (hovered) {
+                Brightness.refresh();
+            }
             // Contraer cuando el mouse sale completamente del componente
             if (!hovered && root.isExpanded && !brightnessSlider.isDragging) {
                 root.isExpanded = false;

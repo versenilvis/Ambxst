@@ -72,10 +72,12 @@ Singleton {
 
     Process {
         id: getClients
-        command: ["bash", "-c", "hyprctl clients -j | jq -c"]
-        stdout: SplitParser {
-            onRead: (data) => {
-                root.windowList = JSON.parse(data)
+        command: ["hyprctl", "clients", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (text.trim() === "")
+                    return;
+                root.windowList = JSON.parse(text)
                 let tempWinByAddress = {}
                 for (var i = 0; i < root.windowList.length; ++i) {
                     var win = root.windowList[i]
@@ -88,10 +90,12 @@ Singleton {
     }
     Process {
         id: getMonitors
-        command: ["bash", "-c", "hyprctl monitors -j | jq -c"]
-        stdout: SplitParser {
-            onRead: (data) => {
-                root.monitors = JSON.parse(data)
+        command: ["hyprctl", "monitors", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (text.trim() === "")
+                    return;
+                root.monitors = JSON.parse(text)
             }
         }
     }

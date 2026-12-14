@@ -206,7 +206,7 @@ Item {
             // Tooltip
             StyledToolTip {
                 tooltipText: `${Math.round(root.sliderValue * 100)}%`
-                visible: mouseArea.pressed
+                visible: mouseArea.pressed || mouseArea.containsMouse || iconMouseArea.containsMouse
                 x: dragHandle.x + dragHandle.width / 2 - width / 2
                 y: dragHandle.y - height - 5
             }
@@ -214,6 +214,7 @@ Item {
             MouseArea {
                 id: mouseArea
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 preventStealing: true
 

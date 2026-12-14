@@ -79,6 +79,7 @@ Item {
         anchorItem: buttonBg
         bar: root.bar
         popupPadding: 16
+        onIsOpenChanged: if (isOpen) Brightness.refresh()
 
         contentWidth: 220
         // Fixed height calculation to prevent expansion animation on first open

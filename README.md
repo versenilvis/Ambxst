@@ -173,6 +173,9 @@ ambxst quit                      # Stop Ambxst
 ambxst update                    # Pull git changes and recompile ambxst-daemon
 ```
 
+QML/JS edits do not trigger automatic reload by default. Run `ambxst reload` to
+apply them, or run `AMBXST_DEV_WATCH=1 ambxst reload` to enable development hot reload.
+
 ---
 
 <h2><sub><img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Telegram-Animated-Emojis/main/Activity/Sparkles.webp" alt="Sparkles" width="32" height="32" /></sub> Features</h2>

@@ -107,6 +107,7 @@ QtObject {
         if (customBinds && customBinds.length > 0) {
             for (let i = 0; i < customBinds.length; i++) {
                 const bind = customBinds[i];
+                if (bind.enabled === false) continue;
                 if (bind.keys) {
                     let keys = [];
                     for (let k = 0; k < bind.keys.length; k++) {

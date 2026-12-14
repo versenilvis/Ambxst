@@ -2,6 +2,7 @@
 
 var data = {
     "disks": ["/"],
+    "headphoneSinks": [],
     "idle": {
         "general": {
             "lock_cmd": "ambxst lock",

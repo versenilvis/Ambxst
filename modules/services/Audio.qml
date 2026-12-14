@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 import qs.modules.services
+import qs.config
 
 /**
  * A nice wrapper for default Pipewire audio sink and source.
@@ -24,7 +25,27 @@ Singleton {
     property bool muted: sink?.audio?.muted ?? false
     property real micVolume: source?.audio?.volume ?? 0
     property bool micMuted: source?.audio?.muted ?? false
-    property bool isHeadphones: false
+    property list<string> detectedHeadphoneSinks: []
+    property string physicalOutputName: ""
+    readonly property bool isHeadphones: isHeadphoneOutput(physicalOutputName)
+
+    function isHeadphoneOutput(name: string): bool {
+        return detectedHeadphoneSinks.includes(name) || Config.system.headphoneSinks.includes(name);
+    }
+
+    function detectHeadphones(sinkInfo): bool {
+        const port = (sinkInfo.active_port || "").toLowerCase();
+        const name = (sinkInfo.name || "").toLowerCase();
+        const desc = (sinkInfo.description || "").toLowerCase();
+        const form = (sinkInfo.properties?.["device.form_factor"] || "").toLowerCase();
+        const icon = (sinkInfo.properties?.["device.icon_name"] || "").toLowerCase();
+
+        return port.includes("headphone") || port.includes("headset") || port.includes("earphone")
+            || form === "headphone" || form === "headset" || form === "hands-free"
+            || icon.includes("headphone") || icon.includes("headset")
+            || (name.startsWith("bluez") && (desc.includes("pods") || desc.includes("buds")
+                || desc.includes("head")));
+    }
 
     Component.onCompleted: outputCheckProcess.running = true
     onSinkChanged: outputCheckTimer.restart()
@@ -71,23 +92,9 @@ Singleton {
                             || sinks.find(s => s.name !== "easyeffects_sink")
                             || target;
                     }
-                    if (!target) return;
-
-                    const port = (target.active_port || "").toLowerCase();
-                    const name = (target.name || "").toLowerCase();
-                    const desc = (target.description || "").toLowerCase();
-                    const form = (target.properties?.["device.form_factor"] || "").toLowerCase();
-                    const icon = (target.properties?.["device.icon_name"] || "").toLowerCase();
-
-                    root.isHeadphones = port.includes("headphone")
-                        || port.includes("headset")
-                        || port.includes("earphone")
-                        || form === "headphone"
-                        || form === "headset"
-                        || form === "hands-free"
-                        || icon.includes("headphone")
-                        || icon.includes("headset")
-                        || (name.startsWith("bluez") && (desc.includes("pods") || desc.includes("buds") || desc.includes("head")));
+                    root.detectedHeadphoneSinks = sinks.filter(s => root.detectHeadphones(s))
+                        .map(s => s.name);
+                    root.physicalOutputName = target?.name ?? "";
                 } catch (e) {
                     console.warn("Audio: failed to parse sink output", e);
                 }
