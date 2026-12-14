@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import qs.modules.bar.workspaces
 import qs.modules.components
 import qs.modules.corners
@@ -17,14 +16,13 @@ PanelWindow {
     required property ShellScreen modelData
     screen: modelData
 
-    readonly property HyprlandMonitor hyprlandMonitor: Hyprland.monitorFor(root.screen)
-    readonly property int activeWorkspaceId: hyprlandMonitor?.activeWorkspace?.id ?? 1
+    readonly property int activeWorkspaceId: monitorInfo?.activeWorkspace?.id ?? -1
 
     readonly property bool activeWindowFullscreen: {
         const toplevel = ToplevelManager.activeToplevel;
         if (!toplevel)
             return false;
-        if (toplevel.screen !== root.screen)
+        if (toplevel.screen !== root.modelData)
             return false;
         return toplevel.fullscreen === true;
     }
@@ -81,7 +79,7 @@ PanelWindow {
     // monitor width/height in PHYSICAL ones, so the monitor is divided by its scale
     // to bring both into the same space.
     readonly property var monitorInfo: {
-        const name = root.screen?.name ?? "";
+        const name = root.modelData?.name ?? "";
         return (HyprlandData.monitors ?? []).find(m => m.name === name) ?? null;
     }
 
@@ -110,8 +108,8 @@ PanelWindow {
 
     // check if the current workspace is empty or only contains floating windows
     readonly property bool isWorkspaceEmptyOrFloating: {
-        const windows = HyprlandData.windowList.filter(w => w.workspace.id === root.activeWorkspaceId);
-        return windows.every(w => w.floating === true);
+        return root.activeWorkspaceId > 0 && !HyprlandData.windowList.some(
+            w => w.workspace.id === root.activeWorkspaceId && !w.floating);
     }
 
     visible: (Config.desktop?.resourceWidget ?? true) && !root.activeWindowFullscreen && isWorkspaceEmptyOrFloating

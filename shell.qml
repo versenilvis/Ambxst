@@ -55,7 +55,7 @@ ShellRoot {
             active: Config.desktop?.enabled ?? false
             required property ShellScreen modelData
             sourceComponent: Desktop {
-                screen: desktopLoader.modelData
+                modelData: desktopLoader.modelData
             }
         }
     }

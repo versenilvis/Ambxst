@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import qs.modules.bar.workspaces
 import qs.modules.desktop
 import qs.modules.services
@@ -27,13 +26,16 @@ PanelWindow {
     property real iconGroupMaxDy: 0
     property rect iconGroupStartBounds: Qt.rect(0, 0, 0, 0)
 
-    readonly property HyprlandMonitor hyprlandMonitor: Hyprland.monitorFor(desktop.screen)
-    readonly property int activeWorkspaceId: hyprlandMonitor?.activeWorkspace?.id ?? 1
+    required property ShellScreen modelData
+    screen: modelData
+
+    readonly property int activeWorkspaceId: HyprlandData.monitors
+        .find(m => m.name === desktop.modelData?.name)?.activeWorkspace?.id ?? -1
 
     // check if the current workspace is empty or only contains floating windows
     readonly property bool isWorkspaceEmptyOrFloating: {
-        const windows = HyprlandData.windowList.filter(w => w.workspace.id === activeWorkspaceId);
-        return windows.every(w => w.floating === true);
+        return activeWorkspaceId > 0 && !HyprlandData.windowList.some(
+            w => w.workspace.id === activeWorkspaceId && !w.floating);
     }
 
     onIsWorkspaceEmptyOrFloatingChanged: {
