@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Hyprland (Ambxst Startup Lock)
+Comment=Start Hyprland with the Ambxst session lock
+Exec=ambxst locked-session
+TryExec=ambxst
+Type=Application
+DesktopNames=Hyprland

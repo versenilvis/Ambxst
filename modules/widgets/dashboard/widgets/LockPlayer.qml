@@ -14,6 +14,7 @@ StyledRect {
     id: lockPlayer
     variant: "bg"
 
+    required property bool lockActive
     property string lastTitle: ""
     property string lastArtist: ""
     property string lastArtUrl: ""
@@ -53,7 +54,7 @@ StyledRect {
     radius: Config.roundness > 0 ? (height / 2) * (Config.roundness / 16) : 0
 
     Timer {
-        running: lockPlayer.isPlaying && lockPlayer.visible && GlobalStates.lockscreenVisible
+        running: lockPlayer.isPlaying && lockPlayer.visible && lockPlayer.lockActive
         interval: 1000
         repeat: true
         onTriggered: {

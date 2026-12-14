@@ -105,6 +105,25 @@ Default bindings configured in `hyprland.lua`:
 | `Super + Mouse Right` | Resize Window | Resize window |
 | `Super + Shift + Arrows`| Resize Step | Precise window resizing |
 
+### Optional locked startup (Hyprland + SDDM)
+
+This is a session lock, not a display-manager login. With SDDM autologin, your
+programs can run behind the lock. Keep the usual `ambxst` autostart in Hyprland.
+
+1. Check that `Hyprland --help` lists `--locked-cmd` and `ambxst` is on the
+   session PATH. Save your work, run `ambxst startup-lock` and verify you can
+   unlock with your password before changing the session.
+2. From the checkout, install the additional session:
+   `sudo install -Dm644 scripts/ambxst-locked.desktop /usr/local/share/wayland-sessions/ambxst-locked.desktop`.
+3. Log out and select **Hyprland (Ambxst Startup Lock)** in SDDM. For autologin,
+   set `Session=ambxst-locked.desktop` under `[Autologin]` in the active SDDM
+   configuration only after testing. Do not run `ambxst locked-session` from
+   inside the running desktop.
+
+If the locker fails, Hyprland can stay locked. From a TTY (Ctrl+Alt+F3), log in,
+restore the previous SDDM session (usually `Session=hyprland.desktop`) and reboot.
+The standard Hyprland session file is not modified.
+
 ### Audio & Brightness Keys
 
 | Key | Action |

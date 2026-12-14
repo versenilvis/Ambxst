@@ -10,13 +10,15 @@ import Quickshell.Wayland
 import qs.modules.components
 import qs.modules.corners
 import qs.modules.theme
-import qs.modules.globals
 import qs.modules.widgets.dashboard.widgets
 import qs.config
 
 // Lock surface UI - shown on each screen when locked
 WlSessionLockSurface {
     id: root
+
+    required property bool lockActive
+    signal authenticated()
 
     property bool startAnim: false
     property bool authenticating: false
@@ -77,7 +79,7 @@ WlSessionLockSurface {
         id: lockWallpaperBlur
         anchors.fill: parent
         z: 0
-        visible: GlobalStates.lockscreenVisible
+        visible: root.lockActive
         source: lockWallpaper
         autoPaddingEnabled: false
         blurEnabled: true
@@ -225,7 +227,7 @@ WlSessionLockSurface {
 
         Timer {
             interval: 15000
-            running: GlobalStates.lockscreenVisible
+            running: root.lockActive
             repeat: true
             onTriggered: {
                 hoursText.text = Qt.formatTime(new Date(), "hh");
@@ -272,6 +274,7 @@ WlSessionLockSurface {
 
         LockPlayer {
             id: playerContent
+            lockActive: root.lockActive
             width: parent.width
         }
     }
@@ -548,9 +551,7 @@ WlSessionLockSurface {
     Timer {
         id: unlockTimer
         interval: Config.animDuration * 2  // Wait for zoom out (1x) + fade out (1x)
-        onTriggered: {
-            GlobalStates.lockscreenVisible = false;
-        }
+        onTriggered: root.authenticated()
     }
 
     // Holder temporal para la contraseña durante autenticación
@@ -687,18 +688,15 @@ WlSessionLockSurface {
     }
 
     // auto-focus recovery after sleep or monitor wake
-    Connections {
-        target: GlobalStates
-        function onLockscreenVisibleChanged() {
-            if (GlobalStates.lockscreenVisible) {
-                hoursText.text = Qt.formatTime(new Date(), "hh");
-                minutesText.text = Qt.formatTime(new Date(), "mm");
-                startAnim = true;
-                passwordInput.forceActiveFocus();
-                focusKeepTimer.restart();
-            } else {
-                focusKeepTimer.stop();
-            }
+    onLockActiveChanged: {
+        if (lockActive) {
+            hoursText.text = Qt.formatTime(new Date(), "hh");
+            minutesText.text = Qt.formatTime(new Date(), "mm");
+            startAnim = true;
+            passwordInput.forceActiveFocus();
+            focusKeepTimer.restart();
+        } else {
+            focusKeepTimer.stop();
         }
     }
 
@@ -711,7 +709,7 @@ WlSessionLockSurface {
 
     Timer {
         interval: 1000
-        running: GlobalStates.lockscreenVisible && !authenticating && !passwordInput.activeFocus
+        running: root.lockActive && !authenticating && !passwordInput.activeFocus
         repeat: true
         onTriggered: passwordInput.forceActiveFocus()
     }

@@ -67,6 +67,8 @@ Commands:
     update                            Update Ambxst
     refresh                           Refresh local/dev profile (for developers)
     lock                              Activate lockscreen
+    startup-lock                      Run the standalone Ambxst locker
+    locked-session                    Start a new locked Hyprland session
     brightness <percent> [monitor]    Set brightness (0-100)
     brightness +/-<delta> [monitor]   Adjust brightness relatively
     brightness -s [monitor]           Save current brightness
@@ -129,6 +131,16 @@ dispatch_dpms() {
 }
 
 case "${1:-}" in
+locked-session)
+	if ! Hyprland --help 2>&1 | grep -q -- '--locked-cmd'; then
+		echo "This Hyprland version lacks --locked-cmd" >&2
+		exit 1
+	fi
+	exec start-hyprland -- --locked-cmd "ambxst startup-lock"
+	;;
+startup-lock)
+	exec ${NIXGL_BIN:+"$NIXGL_BIN"} "$QS_BIN" -p "${SCRIPT_DIR}/StartupLock.qml"
+	;;
 update)
 	echo "Updating Ambxst..."
 	if [ -d "${SCRIPT_DIR}/.git" ]; then

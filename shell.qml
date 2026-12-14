@@ -179,7 +179,8 @@ ShellRoot {
         locked: GlobalStates.lockscreenVisible
 
         LockScreen {
-            // WlSessionLockSurface creates automatically for each screen
+            lockActive: GlobalStates.lockscreenVisible
+            onAuthenticated: GlobalStates.lockscreenVisible = false
         }
     }
 
