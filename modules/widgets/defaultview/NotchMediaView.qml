@@ -19,6 +19,7 @@ Item {
 
     property var player: MprisController.activePlayer
     property bool expandedState: false
+    readonly property bool animateCollapsed: visible && isPlaying && !expandedState
 
     property bool isPlaying: player?.playbackState === MprisPlaybackState.Playing
     property real position: player?.position ?? 0.0
@@ -231,7 +232,7 @@ Item {
                         to: 360
                         duration: 8000
                         loops: Animation.Infinite
-                        running: notchMediaView.isPlaying && !expandedState
+                        running: notchMediaView.animateCollapsed
                     }
                 }
                 
@@ -263,7 +264,7 @@ Item {
                             
                             SequentialAnimation {
                                 loops: Animation.Infinite
-                                running: notchMediaView.isPlaying && !expandedState
+                                running: notchMediaView.animateCollapsed
                                 
                                 NumberAnimation { 
                                     target: rect

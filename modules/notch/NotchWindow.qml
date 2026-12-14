@@ -311,8 +311,9 @@ PanelWindow {
             width: notchContainer.width + (hydrationCircleBtn.visible ? (hydrationCircleBtn.width + 12) * 2 : 0)
             height: Math.max(notchContainer.height + notchContainer.anchors.topMargin, hydrationCircleBtn.visible ? 44 : 0)
 
-            // Opacity animation
+            // Stop child animations after the fade without hiding the hover region.
             opacity: notchPanel.reveal ? 1 : 0
+            visible: opacity > 0
             Behavior on opacity {
                 enabled: Config.animDuration > 0 && notchPanel.shouldAutoHide
                 NumberAnimation {
