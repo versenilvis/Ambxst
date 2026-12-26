@@ -393,6 +393,11 @@ Item {
             }
         }
 
+        MailActions {
+            width: parent.width
+            message: (onlyNotification || expanded) ? root.latestNotification : null
+        }
+
         // Botones de acción (para notificaciones individuales o expandidas)
         Item {
             id: actionButtonsContainer

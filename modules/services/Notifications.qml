@@ -106,7 +106,8 @@ Singleton {
             "summary": json.summary,
             "time": json.time,
             "urgency": json.urgency,
-            "isCached": json.isCached !== undefined ? json.isCached : true,
+            // Restored entries have no live D-Bus action target in this session.
+            "isCached": true,
             "popup": false  // No popup para notificaciones cargadas
         };
     }
@@ -396,14 +397,13 @@ Singleton {
 
     function attemptInvokeAction(id, notifIdentifier, autoDiscard = true) {
         const notifServerIndex = notifServer.trackedNotifications.values.findIndex(notif => notif.id + root.idOffset === id);
-        if (notifServerIndex !== -1) {
-            const notifServerNotif = notifServer.trackedNotifications.values[notifServerIndex];
-            const action = notifServerNotif.actions.find(action => action.identifier === notifIdentifier);
-            action.invoke();
-        } else {}
-        if (autoDiscard) {
-            root.discardNotification(id);
-        }
+        if (notifServerIndex === -1) return false;
+        const notif = notifServer.trackedNotifications.values[notifServerIndex];
+        const action = notif.actions.find(action => action.identifier === notifIdentifier);
+        if (!action) return false;
+        action.invoke();
+        if (autoDiscard) root.discardNotification(id);
+        return true;
     }
 
     function pauseGroupTimers(appName) {

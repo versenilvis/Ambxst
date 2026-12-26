@@ -653,11 +653,19 @@ Item {
                                 }
                             }
 
+                            MailActions {
+                                id: mailActions
+                                width: parent.width
+                                message: notification
+                            }
+
                             // Botones de acción (solo visible con hover)
                             Item {
                                 id: actionButtonsRow
                                 width: parent.width
-                                implicitHeight: (hovered && notification && notification.actions.length > 0 && !notification.isCached) ? 32 : 0
+                                readonly property var actions: !notification || notification.isCached ? []
+                                    : notification.actions.filter(a => !mailActions.openMail || a.identifier !== "default")
+                                implicitHeight: hovered && actions.length > 0 ? 32 : 0
                                 height: implicitHeight
                                 visible: implicitHeight > 0
                                 clip: true
@@ -668,14 +676,15 @@ Item {
                                     spacing: 4
 
                                     Repeater {
-                                        model: notification ? notification.actions : []
+                                        model: actionButtonsRow.actions
 
                                         Button {
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: 32
                                             z: 200
 
-                                            text: modelData.text
+                                            text: mailActions.mail && modelData.identifier === "default"
+                                                ? qsTr("Open email") : modelData.text
                                             font.family: Config.theme.font
                                             font.pixelSize: Config.theme.fontSize
                                             font.weight: Font.Bold

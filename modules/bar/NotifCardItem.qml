@@ -244,6 +244,11 @@ Item {
                     }
                 }
             }
+
+            MailActions {
+                Layout.fillWidth: true
+                message: root.notifData
+            }
         }
     }
 }

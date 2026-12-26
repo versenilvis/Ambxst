@@ -55,6 +55,45 @@ const processNotificationBody = (body, appName) => {
     return processedBody;
 };
 
+// Checker Plus sends both individual messages and multi-message digests as Ardia.
+function mailActions(notif) {
+    if (!notif) return null;
+    const summary = notif.summary || "";
+    const actions = notif.actions || [];
+    const browserMail = /^(ardia|chromium|google chrome|chrome|brave)$/i.test(notif.appName)
+        && (/@gmail\.com\b|\bnew emails?\b/i.test(summary)
+            || actions.some(a => /^mark as read\b/i.test(a.text)));
+    if (!browserMail && !/^(gmail|checker plus for gmail)$/i.test(notif.appName)) return null;
+
+    const raw = summary + "\n" + (notif.body || "");
+    const text = raw.replace(/<[^>]*>/g, " ").replace(/https?:\/\/\S+/gi, " ");
+    const digest = /\bnew emails\b/i.test(summary) || actions.some(a => /\(all\)/i.test(a.text));
+    const codes = new Set();
+    const marker = /\b(?:otp|passcode|verification code|security code|login code|sign[- ]in code|one[- ]time (?:code|password)|your code|code is)\b|mã (?:xác (?:nhận|minh|thực)|đăng nhập|bảo mật)/i;
+    // In a digest, never associate a code with the subject of a different message.
+    for (const part of digest ? text.split("\n") : [text]) {
+        if (!marker.test(part) && !/\b\d{4,8} is your\b/i.test(part)) continue;
+        for (const token of part.match(/\b(?:\d{3}[ -]\d{3}|\d{4,8})\b/g) || [])
+            codes.add(token.replace(/[ -]/g, ""));
+    }
+    const code = codes.size === 1 ? Array.from(codes)[0] : "";
+    const confirm = /\b(?:verify|confirm|activate|verification|confirmation)\b|xác (?:nhận|minh|thực)|kích hoạt/i.test(text);
+    const urls = raw.match(/https?:\/\/[^\s<>"']+/gi) || [];
+    // Never guess a destination from a digest, multiple links or a truncated URL.
+    if (confirm && !digest && urls.length === 1) {
+        const url = urls[0].replace(/&amp;/g, "&");
+        const host = /^https:\/\/((?:[a-z0-9-]+\.)+[a-z]{2,})\//i.exec(url)?.[1];
+        const actionPath = /[/?&=_-](?:verify|verification|confirm|confirmation|activate|activation)\b/i;
+        const actionLabel = /(?:\b(?:verify|confirm|activate)\b|xác nhận|xác minh|kích hoạt)[^<>\n]{0,32}\s*$/i;
+        const before = raw.slice(0, raw.indexOf(urls[0]));
+        const anchor = raw.match(/<a\b[^>]*\bhref=["']https:\/\/[^>]*>([^<]+)<\/a>/i);
+        if (host && host.length <= 32 && !/[\\…]|\.\.\.|[\u202a-\u202e\u2066-\u2069]|unsubscribe/i.test(url)
+            && (actionPath.test(url) || actionLabel.test(anchor ? anchor[1] : before)))
+            return { code, url, host };
+    }
+    return { code, confirm };
+}
+
 const getWebsiteInfo = (body, summary, appName) => {
     const raw = (body || "") + " " + (summary || "");
     const lower = raw.toLowerCase();

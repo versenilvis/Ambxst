@@ -946,7 +946,8 @@ async fn check_and_insert(manager: &ClipboardManager) -> Result<bool, String> {
         tokio::time::sleep(tokio::time::Duration::from_millis(40 * (attempt + 1))).await;
     }
 
-    if types.is_empty() {
+    // wl-copy --sensitive advertises this hint alongside the plaintext.
+    if types.is_empty() || types.iter().any(|m| m == "x-kde-passwordManagerHint") {
         return Ok(false);
     }
 
