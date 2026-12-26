@@ -27,9 +27,9 @@ fi
 # if target is a .desktop application file
 if [[ "$target" == *.desktop ]]; then
     if command -v gio >/dev/null 2>&1; then
-        nohup gio launch "$target" >/dev/null 2>&1 &
+        exec "$(dirname "$0")/launch-here.sh" gio launch "$target"
     elif command -v gtk-launch >/dev/null 2>&1; then
-        nohup gtk-launch "$(basename "$target")" >/dev/null 2>&1 &
+        exec "$(dirname "$0")/launch-here.sh" gtk-launch "$(basename "$target")"
     else
         nohup xdg-open "$target" >/dev/null 2>&1 &
     fi
