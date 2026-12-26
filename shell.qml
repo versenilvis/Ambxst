@@ -188,6 +188,8 @@ ShellRoot {
         id: globalShortcuts
     }
 
+    WindowSwitcher {}
+
     HyprlandConfig {
         id: hyprlandConfig
     }
