@@ -280,6 +280,7 @@ ShellRoot {
             _ = CaffeineService.inhibit
             _ = IdleService.lockCmd // Force init
             _ = ClipboardService.cachedList
+            _ = CalendarService.ready
         }
     }
 

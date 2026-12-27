@@ -126,6 +126,7 @@ QtObject {
     readonly property string youtube: "<font face='Symbols Nerd Font Mono'></font>"
 
     // Clock
+    readonly property string calendar: "\ue108"
     readonly property string clock: ""
     readonly property string alarm: ""
     readonly property string timer: ""

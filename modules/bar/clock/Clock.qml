@@ -1,6 +1,9 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Hyprland
 import qs.config
 import qs.modules.theme
 import qs.modules.components
@@ -23,7 +26,7 @@ Item {
     property bool layerEnabled: true
 
     // Popup visibility state
-    property bool popupOpen: clockPopup.isOpen
+    property bool popupOpen: clockPopup.visible
 
     Layout.preferredWidth: vertical ? 36 : buttonBg.implicitWidth
     Layout.preferredHeight: vertical ? buttonBg.implicitHeight : 36
@@ -155,25 +158,95 @@ Item {
         }
     }
 
-    // Clock calendar popup
-    BarPopup {
+    // A keyboard-capable layer keeps editing in the same card as the month grid.
+    PanelWindow {
         id: clockPopup
-        anchorItem: buttonBg
-        bar: root.bar
-        variant: "transparent"
-        popupPadding: 0
-        horizontalAlignment: "right"
-        horizontalOffset: root.vertical ? 0 : 40
-        // The popup window is clamped at the screen edge, and shadowMargin is padding
-        // INSIDE it, so the card ends up inset by exactly that much. 8 lines the card
-        // up with the bar's own right margin while leaving the shadow some room.
-        shadowMargin: 8
+        screen: root.bar.screen
+        visible: false
+        color: "transparent"
+        implicitWidth: calendarCard.implicitWidth
+        implicitHeight: calendarCard.implicitHeight
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "ambxst-calendar"
+        WlrLayershell.keyboardFocus: agenda.picking ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+        anchors {
+            top: root.bar.barPosition !== "bottom"
+            bottom: root.bar.barPosition === "bottom"
+            right: root.bar.barPosition !== "left"
+            left: root.bar.barPosition === "left"
+        }
+        readonly property int inset: root.bar.barTotalSize + 4
+        property int offset: 8
+        margins {
+            top: root.vertical ? clockPopup.offset : clockPopup.inset
+            bottom: clockPopup.inset
+            left: clockPopup.inset
+            right: root.vertical ? clockPopup.inset : clockPopup.offset
+        }
 
-        contentWidth: calendarCard.width
-        contentHeight: calendarCard.height
+        function showDay(day) {
+            const pos = buttonBg.mapToItem(root.bar.contentItem, 0, 0);
+            offset = root.vertical
+                ? Math.max(8, Math.min(screen.height - implicitHeight - 8, pos.y - implicitHeight / 2))
+                : Math.max(8, Math.min(screen.width - implicitWidth - 8, screen.width - pos.x - buttonBg.width - 40));
+            calendarCard.now = new Date();
+            const now = calendarCard.now;
+            calendarCard.monthShift = day ? (day.getFullYear() - now.getFullYear()) * 12
+                + day.getMonth() - now.getMonth() : 0;
+            if (day) agenda.choose(day, false);
+            else agenda.visible = false;
+            visible = true;
+            reveal.restart();
+        }
 
+        NumberAnimation {
+            id: reveal
+            target: clockPopup.contentItem
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: Config.animDuration
+            easing.type: Easing.OutCubic
+        }
+
+        function toggle() {
+            if (visible) visible = false;
+            else showDay(null);
+        }
+
+        HyprlandFocusGrab {
+            windows: [clockPopup]
+            active: clockPopup.visible && !agenda.picking
+            onCleared: if (!agenda.picking) clockPopup.visible = false
+        }
+        Shortcut {
+            sequence: "Escape"
+            enabled: clockPopup.visible && !agenda.picking
+            onActivated: {
+                if (agenda.visible) agenda.back();
+                else clockPopup.visible = false;
+            }
+        }
         CalendarCard {
             id: calendarCard
+            visible: !agenda.visible
+            onDayChosen: (day, showList) => agenda.choose(day, showList)
+        }
+        CalendarAgenda {
+            id: agenda
+            anchors.fill: parent
+            visible: false
+            color: calendarCard.cardBg
+            border.color: calendarCard.cardBorder
+        }
+    }
+
+    Connections {
+        target: CalendarService
+        function onOpenDay(day) {
+            if (root.vertical === (root.bar.orientation === "vertical") && root.bar.screen.name === Hyprland.focusedMonitor?.name)
+                clockPopup.showDay(day);
         }
     }
 

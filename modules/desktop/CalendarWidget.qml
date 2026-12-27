@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.modules.services
 import qs.modules.theme
 import qs.modules.components
 import qs.modules.bar.clock
@@ -25,6 +26,7 @@ BaseWidget {
 
     CalendarCard {
         id: calendarCard
+        onDayChosen: day => CalendarService.openDay(day)
         anchors.fill: parent
     }
 }

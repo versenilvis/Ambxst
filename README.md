@@ -58,6 +58,19 @@ bash <(curl -fsSL https://raw.githubusercontent.com/versenilvis/Ambxst/main/inst
 
 <h2><sub><img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Telegram-Animated-Emojis/main/Objects/Keyboard.webp" alt="Keyboard" width="32" height="32" /></sub> Keybindings & Shortcuts</h2>
 
+### Calendar
+
+Open the clock and select a day or use **+** for today. Write a note, switch to
+**Event** to schedule an appointment or use the down arrow to import an
+`.ics` file (up to 10 MB). Import copies events locally and updates matching UIDs
+when you import again. It requires PyGObject and libical-glib.
+
+Both reminders start off, even if the file contains alarms. Choose a fixed local
+time on the event date, a lead time of 1–1440 minutes, or both. Each reminder
+can apply to all events with the same title, ignoring case and extra spaces.
+Use **Repeat weekly** to create a recurring event. Ambxst must be running when
+a reminder is due.
+
 ### Ambxst Shell Shortcuts
 
 Configurable via `~/.config/Ambxst/binds.json` or through the Ambxst settings UI.

@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import qs.modules.notch
+import qs.modules.services
 import qs.modules.theme
 import qs.modules.components
 import qs.config
@@ -15,6 +17,11 @@ Item {
 
     property date now: new Date()
     property int monthShift: 0
+    readonly property var todayItems: CalendarService.items(CalendarService.key(now))
+    signal dayChosen(date day, bool showList)
+
+    Component.onCompleted: CalendarService.loadMonth(viewingDate)
+    onViewingDateChanged: CalendarService.loadMonth(viewingDate)
 
     // refresh only while visible (displays hh:mm so 15s interval is plenty)
     Timer {
@@ -136,6 +143,8 @@ Item {
                     Rectangle {
                         width: parent.width
                         height: 98
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: root.dayChosen(root.now, root.todayItems.length > 0) }
                         radius: 12
                         color: Qt.rgba(255, 255, 255, 0.03)
                         border.width: 1
@@ -175,7 +184,12 @@ Item {
                                     }
 
                                     Text {
-                                        text: root.now.getFullYear().toString() + " · All Day"
+                                        width: parent.width
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                        text: root.todayItems.length
+                                            ? [root.todayItems[0].at, root.todayItems[0].title].filter(Boolean).join(" · ")
+                                            : root.now.getFullYear().toString() + " · All Day"
                                         color: Colors.outline
                                         font.family: Styling.defaultFont
                                         font.pixelSize: 11
@@ -205,6 +219,19 @@ Item {
                                     font.weight: Font.Medium
                                 }
                             }
+                        }
+
+                        NotchAction {
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 7
+                            implicitWidth: 25
+                            implicitHeight: 25
+                            glyph: Icons.plus
+                            hint: "Add a note or event"
+                            fill: Qt.alpha(Colors.primary, 0.12)
+                            ink: Colors.primary
+                            onClicked: root.dayChosen(root.now, false)
                         }
                     }
 
@@ -364,6 +391,11 @@ Item {
                                 required property int index
 
                                 readonly property int dayNum: root.getDayNumber(index)
+                                readonly property date day: new Date(root.viewingYear, root.viewingMonth, dayNum, 12)
+                                readonly property string key: CalendarService.key(day)
+                                enabled: dayNum > 0
+                                HoverHandler { id: dayHover; cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: root.dayChosen(dayCell.day, false) }
                                 readonly property bool isToday: root.isCurrentMonth && dayCell.dayNum === root.todayDate
 
                                 width: rightSection.width / 7
@@ -374,8 +406,19 @@ Item {
                                     width: 24
                                     height: 24
                                     radius: 12
-                                    color: root.accentRed
-                                    visible: dayCell.isToday
+                                    color: dayCell.isToday ? root.accentRed : "transparent"
+                                    border.color: Colors.primary
+                                    border.width: dayCell.enabled && dayHover.hovered ? 1 : 0
+                                }
+
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom
+                                    width: 3
+                                    height: 3
+                                    radius: 2
+                                    visible: dayCell.enabled && CalendarService.items(dayCell.key).length > 0
+                                    color: dayCell.isToday ? Colors.surfaceContainerLowest : Colors.primary
                                 }
 
                                 Text {

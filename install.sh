@@ -104,7 +104,7 @@ install_dependencies() {
 			# Tools
 			brightnessctl ddcutil fontconfig grim slurp ImageMagick jq sqlite upower
 			wl-clipboard wlsunset wtype zbar glib2 zenity power-profiles-daemon
-			libnotify flatpak hyprpicker hypridle hyprlock
+			libnotify python3-gobject libical-glib flatpak hyprpicker hypridle hyprlock
 
 			# Tesseract
 			tesseract tesseract-langpack-eng tesseract-langpack-spa tesseract-langpack-jpn
@@ -199,7 +199,7 @@ install_dependencies() {
 			# Tools
 			brightnessctl ddcutil fontconfig grim slurp imagemagick jq sqlite upower
 			wl-clipboard cliphist wlsunset wtype zbar glib2 zenity inetutils power-profiles-daemon
-			libnotify
+			libnotify python-gobject libical
 
 			# Hyprland & Wayland tools
 			hyprpicker hypridle hyprlock grimblast-git

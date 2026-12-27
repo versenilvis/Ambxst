@@ -12,7 +12,8 @@ with pkgs; [
   litellm
   libnotify
   matugen
-  python3
+  (python3.withPackages (ps: [ ps.pygobject3 ]))
+  libical
   power-profiles-daemon
   slurp
   sqlite

@@ -22,6 +22,9 @@ Item {
     readonly property date month: new Date(now.getFullYear(), now.getMonth() + monthShift, 1)
     readonly property string consumer: "notch-" + (Screen.name || "default")
 
+    Component.onCompleted: CalendarService.loadMonth(month)
+    onMonthChanged: CalendarService.loadMonth(month)
+
     SystemClock { id: clock; precision: SystemClock.Minutes }
     onVisibleChanged: {
         SystemResources.setConsumerActive(consumer, visible);
@@ -248,12 +251,27 @@ Item {
                 id: days
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                onClicked: date => {
+                    Visibilities.setActiveModule("");
+                    CalendarService.openDay(date);
+                }
                 month: root.month.getMonth()
                 year: root.month.getFullYear()
                 spacing: 0
                 padding: 0
                 delegate: Item {
                     required property var model
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        width: 3
+                        height: 3
+                        radius: 2
+                        z: 1
+                        color: parent.today ? Colors.overPrimary : Colors.primary
+                        visible: CalendarService.items(CalendarService.key(parent.model.date)).length > 0
+                    }
                     readonly property bool today: model.day === root.now.getDate()
                         && model.month === root.now.getMonth() && model.year === root.now.getFullYear()
                     Rectangle {
