@@ -26,10 +26,8 @@ Singleton {
                 const status = JSON.parse(line);
                 root.codexTasks = status.active;
                 root.codexStatus = status.label;
-                if (status.completed > 0) {
-                    root.announce({title: "Codex", icon: root.codexIcon, action: root.focusCodex,
-                        detail: status.completed === 1 ? "Task complete" : status.completed + " tasks complete"});
-                }
+                if (status.completed > 0)
+                    root.announceCodex(status.completed);
             }
         }
         onExited: code => {
@@ -50,6 +48,27 @@ Singleton {
             + " " + ["B", "KB", "MB", "GB"][unit];
     }
 
+    function announceCodex(count: int) {
+        Notifications.recordCodexCompletion(count);
+        const previous = banner?.codexCount ? banner : pending.find(item => item.codexCount);
+        const total = count + (previous?.codexCount ?? 0);
+        const event = {
+            codexCount: total,
+            title: "Codex",
+            detail: total === 1 ? "Task complete" : total + " tasks complete",
+            icon: codexIcon,
+            action: root.focusCodex
+        };
+        if (!previous) {
+            announce(event);
+        } else if (previous === banner) {
+            banner = event;
+            dismissTimer.elapsed = 0;
+        } else {
+            pending[pending.indexOf(previous)] = event;
+        }
+    }
+
     function announce(event) {
         if (banner) {
             pending.push(event);
@@ -60,8 +79,8 @@ Singleton {
     }
 
     function dismiss() {
-        banner = pending.shift() ?? null;
         dismissTimer.elapsed = 0;
+        banner = pending.shift() ?? null;
     }
 
     Timer {
@@ -72,7 +91,7 @@ Singleton {
         running: !!root.banner && !Notifications.popupList.length && !Visibilities.currentActiveModule
         onTriggered: {
             elapsed += interval;
-            if (elapsed >= 6500) root.dismiss();
+            if (elapsed >= (root.banner.codexCount ? 4500 : 6500)) root.dismiss();
         }
     }
 

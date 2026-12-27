@@ -9,7 +9,8 @@ Item {
     id: root
 
     readonly property var event: LiveActivities.banner
-    implicitWidth: 340
+    readonly property bool codex: !!event?.codexCount
+    implicitWidth: codex ? Math.max(238, Math.ceil(detail.implicitWidth) + 132) : 340
     implicitHeight: 68
     visible: !!event
 
@@ -21,13 +22,13 @@ Item {
         width: 40
         height: width
         radius: Styling.radius(10)
-        color: Colors.surfaceBright
+        color: root.codex ? "transparent" : Colors.surfaceBright
         Text {
             anchors.centerIn: parent
             visible: preview.status !== Image.Ready
             font.family: Icons.font
             font.pixelSize: 22
-            text: root.event?.glyph ?? Icons.arrowDown
+            text: root.codex ? Icons.terminal : (root.event?.glyph ?? Icons.arrowDown)
             color: Colors.overBackground
         }
         Image {
@@ -58,6 +59,7 @@ Item {
             color: Colors.overBackground
         }
         Text {
+            id: detail
             width: parent.width
             elide: Text.ElideRight
             textFormat: Text.PlainText
@@ -65,7 +67,7 @@ Item {
             font.family: Config.theme.font
             font.pixelSize: Styling.fontSize(-2)
             color: Colors.overBackground
-            opacity: 0.7
+            opacity: root.codex ? 0.82 : 0.7
         }
     }
 
@@ -80,13 +82,19 @@ Item {
         color: Qt.alpha(Colors.green, 0.12)
         border.color: Colors.green
         border.width: 2
-        Text { anchors.centerIn: parent; text: "✓"; font.pixelSize: 19; color: Colors.green }
+        Text {
+            anchors.centerIn: parent
+            text: Icons.accept
+            font.family: Icons.font
+            font.pixelSize: 19
+            color: Colors.green
+        }
         NumberAnimation on scale {
             id: pop
-            from: 0
+            from: root.codex ? 0.65 : 0
             to: 1
-            duration: Config.animDuration * 1.6
-            easing.type: Easing.OutBack
+            duration: Config.animDuration * (root.codex ? 1 : 1.6)
+            easing.type: root.codex ? Easing.OutCubic : Easing.OutBack
         }
     }
     onEventChanged: if (event) pop.restart()

@@ -57,17 +57,18 @@ Item {
             visible: root.pulse
             radius: width / 2
             property real intensity: 0
-            opacity: hover.hovered ? 0.95 : 0.32 + 0.46 * intensity
-            border.color: Qt.alpha(root.accent, 0.72)
+            opacity: hover.hovered ? 1 : 0.28 + 0.72 * intensity
+            border.width: 2
+            border.color: root.accent
             gradient: Gradient {
                 GradientStop { position: 0; color: Qt.alpha(root.accent, 0.12) }
-                GradientStop { position: 1; color: Qt.alpha(root.accent, 0.64) }
+                GradientStop { position: 1; color: Qt.alpha(root.accent, 0.85) }
             }
             SequentialAnimation on intensity {
                 running: glow.visible && root.active && Config.animDuration > 0
                 loops: Animation.Infinite
-                NumberAnimation { from: 0; to: 1; duration: 1100; easing.type: Easing.InOutSine }
-                NumberAnimation { from: 1; to: 0; duration: 1500; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 0; to: 1; duration: 750; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 1; to: 0; duration: 1050; easing.type: Easing.InOutSine }
             }
         }
         ActivityRing {
@@ -83,8 +84,9 @@ Item {
             width: 22
             height: width
             source: root.icon
-            scale: tap.pressed ? 0.94 : hover.hovered ? 1.1 : 1
-            Behavior on scale {
+            property real interactionScale: tap.pressed ? 0.94 : hover.hovered ? 1.1 : 1
+            scale: interactionScale * (1 + glow.intensity * 0.09)
+            Behavior on interactionScale {
                 NumberAnimation { duration: Config.animDuration / 2; easing.type: Easing.OutCubic }
             }
         }
