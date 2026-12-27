@@ -4,9 +4,39 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 
 Singleton {
     id: root
+
+    property int codexTasks: 0
+    property string codexStatus: "Thinking"
+    readonly property string codexIcon: Quickshell.iconPath("codex-desktop", "utilities-terminal")
+
+    function focusCodex() {
+        const window = ToplevelManager.toplevels.values.find(t => t.appId === "codex-desktop");
+        if (window) window.activate();
+    }
+
+    Process {
+        running: true
+        command: ["python3", Quickshell.shellDir + "/scripts/watch_codex.py"]
+        stdout: SplitParser {
+            onRead: line => {
+                const status = JSON.parse(line);
+                root.codexTasks = status.active;
+                root.codexStatus = status.label;
+                if (status.completed > 0) {
+                    root.announce({title: "Codex", icon: root.codexIcon, action: root.focusCodex,
+                        detail: status.completed === 1 ? "Task complete" : status.completed + " tasks complete"});
+                }
+            }
+        }
+        onExited: code => {
+            root.codexTasks = 0;
+            if (code) console.warn("Codex watcher stopped", code);
+        }
+    }
 
     property int downloads: 0
     property real progress: -1
@@ -26,19 +56,24 @@ Singleton {
             return;
         }
         banner = event;
-        dismissTimer.restart();
+        dismissTimer.elapsed = 0;
     }
 
     function dismiss() {
         banner = pending.shift() ?? null;
-        if (banner) dismissTimer.restart();
-        else dismissTimer.stop();
+        dismissTimer.elapsed = 0;
     }
 
     Timer {
         id: dismissTimer
-        interval: 6500
-        onTriggered: root.dismiss()
+        property int elapsed: 0
+        interval: 500
+        repeat: true
+        running: !!root.banner && !Notifications.popupList.length && !Visibilities.currentActiveModule
+        onTriggered: {
+            elapsed += interval;
+            if (elapsed >= 6500) root.dismiss();
+        }
     }
 
     Process {

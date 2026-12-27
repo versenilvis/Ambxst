@@ -36,7 +36,7 @@ Item {
             sourceSize: Qt.size(80, 80)
             fillMode: Image.PreserveAspectFit
             asynchronous: true
-            source: /\.(png|jpe?g|webp|gif)$/i.test(root.event?.title ?? "") ? root.event.url : ""
+            source: root.event?.icon || (/\.(png|jpe?g|webp|gif)$/i.test(root.event?.title ?? "") ? root.event.url : "")
         }
     }
 
@@ -77,7 +77,7 @@ Item {
         width: 30
         height: width
         radius: width / 2
-        color: "transparent"
+        color: Qt.alpha(Colors.green, 0.12)
         border.color: Colors.green
         border.width: 2
         Text { anchors.centerIn: parent; text: "✓"; font.pixelSize: 19; color: Colors.green }
@@ -96,6 +96,7 @@ Item {
         cursorShape: Qt.PointingHandCursor
         onClicked: {
             if (root.event?.url) Qt.openUrlExternally(root.event.url);
+            else if (root.event?.action) root.event.action();
             LiveActivities.dismiss();
         }
     }

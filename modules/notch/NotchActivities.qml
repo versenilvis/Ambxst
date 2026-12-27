@@ -28,6 +28,16 @@ Item {
         anchors.right: parent.left
         layoutDirection: Qt.RightToLeft
         HoverHandler { id: leftHover }
+
+        ActivityBubble {
+            active: LiveActivities.codexTasks > 0 && MprisController.isPlaying
+            leftSide: true
+            icon: LiveActivities.codexIcon
+            glyph: Icons.terminal
+            accent: Colors.blue
+            hint: LiveActivities.codexStatus
+            onClicked: LiveActivities.focusCodex()
+        }
     }
 
     Row {
@@ -40,6 +50,8 @@ Item {
         ActivityBubble {
             id: download
             active: LiveActivities.downloads > 0
+            progressBar: true
+            amount: LiveActivities.sizeLabel(LiveActivities.bytes).replace(" ", "").replace(/([KMG])B$/, "$1")
             glyph: Icons.arrowDown
             hint: LiveActivities.downloads + " ↓ " + LiveActivities.sizeLabel(LiveActivities.bytes)
                 + (progress >= 0 ? " · " + Math.round(progress * 100) + "%" : "")

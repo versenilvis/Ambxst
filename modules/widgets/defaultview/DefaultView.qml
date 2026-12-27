@@ -54,15 +54,18 @@ Item {
         }
     }
 
+    readonly property bool codexActive: LiveActivities.codexTasks > 0 && !MprisController.isPlaying
+        && !notchEvents.active
+
     // Computed dimensions
     readonly property real mainRowContentWidth: banner.visible
         ? banner.implicitWidth + mainRowMargin : notchEvents.active
         ? (notchEvents.implicitWidth + mainRowMargin)
-        : notchMedia.implicitWidth
+        : codexActive ? codexView.implicitWidth : notchMedia.implicitWidth
     readonly property real mainRowHeight: banner.visible
         ? banner.implicitHeight : notchEvents.active
         ? notchEvents.implicitHeight
-        : notchMedia.implicitHeight
+        : codexActive ? codexView.implicitHeight : notchMedia.implicitHeight
     readonly property real notificationMinWidth: expandedState ? 450 : 380
     readonly property real notificationContainerHeight: notificationView.implicitHeight + notificationPaddingTop + notificationPaddingBottom
 
@@ -159,12 +162,18 @@ Item {
                 }
             }
 
+            CodexView {
+                id: codexView
+                anchors.centerIn: parent
+                visible: root.codexActive
+            }
+
             NotchMediaView {
                 id: notchMedia
                 expandedState: root.expandedState
                 anchors.centerIn: parent
-                opacity: (!notchEvents.active && notchMedia.hasValidPlayer) ? 1 : 0
-                visible: opacity > 0 && !root.isNotchOpen
+                opacity: (!root.codexActive && !notchEvents.active && notchMedia.hasValidPlayer) ? 1 : 0
+                visible: !root.codexActive && opacity > 0 && !root.isNotchOpen
 
                 Behavior on opacity {
                     enabled: Config.animDuration > 0

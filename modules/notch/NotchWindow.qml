@@ -155,7 +155,7 @@ PanelWindow {
         // Show on interaction (hover, open, notifications)
         // This works even in fullscreen, ensuring hover always works
         if (screenNotchOpen || hasActiveNotifications || hoverActive
-                || LiveActivities.banner || LiveActivities.downloads > 0) {
+                || LiveActivities.banner || LiveActivities.downloads > 0 || LiveActivities.codexTasks > 0) {
             return true;
         }
         
