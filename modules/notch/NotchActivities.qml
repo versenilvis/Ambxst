@@ -1,7 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.modules.services
+import qs.modules.theme
 import qs.modules.widgets.hydration
 import qs.config
 
@@ -31,8 +33,19 @@ Item {
     Row {
         id: rightRow
         anchors.left: parent.right
-        leftPadding: HydrationService.enabled ? 8 : 0
+        spacing: 8
+        leftPadding: HydrationService.enabled && !download.visible ? 8 : 0
         HoverHandler { id: rightHover }
+
+        ActivityBubble {
+            id: download
+            active: LiveActivities.downloads > 0
+            glyph: Icons.arrowDown
+            hint: LiveActivities.downloads + " ↓ " + LiveActivities.sizeLabel(LiveActivities.bytes)
+                + (progress >= 0 ? " · " + Math.round(progress * 100) + "%" : "")
+            progress: LiveActivities.progress
+            onClicked: Quickshell.execDetached(["sh", "-c", 'xdg-open "$(xdg-user-dir DOWNLOAD)"'])
+        }
 
         HydrationButton {
             visible: HydrationService.enabled

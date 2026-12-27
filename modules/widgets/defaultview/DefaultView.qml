@@ -55,10 +55,12 @@ Item {
     }
 
     // Computed dimensions
-    readonly property real mainRowContentWidth: notchEvents.active
+    readonly property real mainRowContentWidth: banner.visible
+        ? banner.implicitWidth + mainRowMargin : notchEvents.active
         ? (notchEvents.implicitWidth + mainRowMargin)
         : notchMedia.implicitWidth
-    readonly property real mainRowHeight: notchEvents.active
+    readonly property real mainRowHeight: banner.visible
+        ? banner.implicitHeight : notchEvents.active
         ? notchEvents.implicitHeight
         : notchMedia.implicitHeight
     readonly property real notificationMinWidth: expandedState ? 450 : 380
@@ -147,7 +149,7 @@ Item {
             }
 
             opacity: (hasActiveNotifications || root.isNotchOpen) ? 0 : 1
-            visible: opacity > 0 && !root.isNotchOpen
+            visible: !banner.visible && opacity > 0 && !root.isNotchOpen
 
             Behavior on opacity {
                 enabled: Config.animDuration > 0
@@ -193,6 +195,12 @@ Item {
                     }
                 }
             }
+        }
+
+        ActivityBanner {
+            id: banner
+            anchors.centerIn: parent
+            visible: !!event && !root.hasActiveNotifications && !root.isNotchOpen
         }
 
         // notification container - drop xuống từ trên
