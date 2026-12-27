@@ -33,6 +33,22 @@ Item {
     }
 
     property string searchText: ""
+    property string activeFilter: "All"
+
+    function selectFilter(filter: string) {
+        if (activeFilter === filter || deleteMode || aliasMode)
+            return;
+        const wasAll = activeFilter === "All";
+        activeFilter = filter;
+        hasNavigatedFromSearch = false;
+        clearButtonConfirmState = false;
+        expandedItemIndex = -1;
+        pendingItemIdToSelect = "";
+        if (searchText && (wasAll || filter === "All"))
+            ClipboardService.search(filter === "All" ? searchText : "");
+        updateFilteredItems(true);
+    }
+
     // The command palette supplies one shared search field; when it does,
     // this tab hides its own so there is only ever one place to type.
     property bool showSearch: true
@@ -194,14 +210,6 @@ Item {
         return decodeURIComponent(content.substring(7).trim());
     }
 
-    // Helper function to check if file is an image
-    function isImageFile(filePath) {
-        if (!filePath)
-            return false;
-        var ext = filePath.split('.').pop().toLowerCase();
-        return ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'ico'].indexOf(ext) !== -1;
-    }
-
     // Helper function to get icon for item
     function getIconForItem(item) {
         if (!item)
@@ -301,7 +309,10 @@ Item {
 
     onSearchTextChanged: {
         hasNavigatedFromSearch = false;
-        ClipboardService.search(searchText);
+        if (activeFilter === "All")
+            ClipboardService.search(searchText);
+        else
+            updateFilteredItems(true);
     }
 
     property bool _resetting: false
@@ -320,6 +331,7 @@ Item {
             _resetting = false;
         });
 
+        activeFilter = "All";
         searchText = "";
         hasNavigatedFromSearch = false;
         clearButtonFocused = false;
@@ -492,7 +504,13 @@ Item {
     }
 
     function updateFilteredItems(forceTop) {
-        var newItems = ClipboardService.items.slice();
+        const query = searchText.trim().toLowerCase();
+        const newItems = activeFilter === "All" ? ClipboardService.items.slice()
+            : ClipboardService.items.filter(item => ClipboardUtils.matchesFilter(item, activeFilter, query));
+        // A sparse category may have no scrollable results on the first page.
+        if (visible && activeFilter !== "All" && ClipboardService.hasMoreItems
+                && newItems.length <= Math.ceil(resultsList.height / 56) + 3)
+            ClipboardService.loadMore();
         allItems = newItems;
 
         // check if model already has identical items
@@ -1017,17 +1035,60 @@ Item {
                 }
             }
 
+            RowLayout {
+                id: filters
+                anchors.top: searchRow.bottom
+                anchors.topMargin: root.showSearch ? 8 : 0
+                width: parent.width
+                spacing: 4
+                enabled: !root.deleteMode && !root.aliasMode
+                opacity: enabled ? 1 : 0.5
+
+                Repeater {
+                    model: ["All", "Links", "Color", "Image"]
+                    Button {
+                        id: chip
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 32
+                        text: modelData
+                        checked: root.activeFilter === modelData
+                        focusPolicy: Qt.NoFocus
+                        hoverEnabled: true
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        onClicked: root.selectFilter(modelData)
+                        background: Rectangle {
+                            radius: height / 2
+                            color: chip.checked ? Colors.primary
+                                : chip.hovered ? Colors.surfaceBright : Colors.surface
+                            Behavior on color { ColorAnimation { duration: Config.animDuration / 2 } }
+                        }
+                        contentItem: Text {
+                            text: chip.text
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.family: Config.theme.font
+                            font.pixelSize: Styling.fontSize(-1)
+                            font.weight: Font.DemiBold
+                            color: chip.checked ? Colors.overPrimary : Colors.overBackground
+                            scale: chip.down ? 0.94 : chip.hovered ? 1.04 : 1
+                            Behavior on scale { NumberAnimation { duration: Config.animDuration / 3 } }
+                        }
+                    }
+                }
+            }
+
             // Lista del clipboard
             Item {
                 width: parent.width
-                anchors.top: searchRow.bottom
+                anchors.top: filters.bottom
                 anchors.bottom: parent.bottom
                 anchors.topMargin: 8
 
                 ListView {
                     id: resultsList
                     anchors.fill: parent
-                    visible: ClipboardService.items.length > 0
+                    visible: itemsModel.count > 0
                     clip: true
                     interactive: !root.deleteMode && root.expandedItemIndex === -1
                     cacheBuffer: 120
@@ -2146,9 +2207,22 @@ Item {
                                         }
                                     }
 
+                                    readonly property var swatch: iconType === "clip"
+                                        ? ClipboardUtils.colorValue(modelData.preview) : null
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 26
+                                        height: width
+                                        radius: width / 2
+                                        visible: iconBackground.swatch !== null
+                                        color: iconBackground.swatch ?? "transparent"
+                                        border.color: Qt.alpha(Colors.overBackground, 0.22)
+                                    }
+
                                     Text {
                                         anchors.centerIn: parent
                                         visible: {
+                                            if (iconBackground.swatch !== null) return false;
                                             if (iconBackground.iconType === "link" && iconBackground.faviconLoaded) return false;
                                             if (iconBackground.iconType === "image" && thumbnailImage.status === Image.Ready) return false;
                                             return true;
@@ -2475,7 +2549,8 @@ Item {
                 Column {
                     anchors.centerIn: parent
                     spacing: 8
-                    visible: ClipboardService.items.length === 0
+                    visible: itemsModel.count === 0
+                    readonly property bool filtering: root.activeFilter !== "All" || root.searchText.length > 0
 
                     Text {
                         text: Icons.clipboard
@@ -2487,7 +2562,7 @@ Item {
                     }
 
                     Text {
-                        text: "No clipboard history"
+                        text: parent.filtering ? "No matches" : "No clipboard history"
                         font.family: Config.theme.font
                         font.pixelSize: Config.theme.fontSize
                         font.weight: Font.Bold
@@ -2496,7 +2571,7 @@ Item {
                     }
 
                     Text {
-                        text: "Copy something to get started"
+                        text: parent.filtering ? "Try another filter or search" : "Copy something to get started"
                         font.family: Config.theme.font
                         font.pixelSize: Styling.fontSize(-2)
                         color: Colors.outline
@@ -2560,7 +2635,7 @@ Item {
                                 return false;
                             var content = root.safeCurrentContent;
                             var filePath = root.getFilePathFromUri(content);
-                            return root.isImageFile(filePath);
+                            return ClipboardUtils.isImageFile(filePath);
                         }
 
                         property bool isGifImage: {
@@ -2612,7 +2687,7 @@ Item {
                                 return false;
                             var content = root.safeCurrentContent;
                             var filePath = root.getFilePathFromUri(content);
-                            return root.isImageFile(filePath);
+                            return ClipboardUtils.isImageFile(filePath);
                         }
 
                         property bool isGifImage: {
@@ -3252,7 +3327,7 @@ Item {
                             return root.getFilePathFromUri(content);
                         }
 
-                        property bool isImage: root.isImageFile(filePath)
+                        property bool isImage: ClipboardUtils.isImageFile(filePath)
 
                         MouseArea {
                             anchors.fill: parent

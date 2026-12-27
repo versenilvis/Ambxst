@@ -38,8 +38,9 @@ QtObject {
         }
 
         function onClipboardReceived(itemsList) {
-            root._applyItems(itemsList, root._isAppending);
+            const append = root._isAppending;
             root._isAppending = false;
+            root._applyItems(itemsList, append);
         }
 
         function onClipboardContentReceived(itemId, content) {
@@ -116,7 +117,7 @@ QtObject {
             });
         }
         root.items = append ? root.items.concat(clipboardItems) : clipboardItems;
-        root.hasMoreItems = jsonArray.length >= root.pageSize;
+        root.hasMoreItems = !root._pendingSearchQuery && jsonArray.length >= root.pageSize;
         root.listCompleted();
         root._operationInProgress = false;
     }
@@ -171,7 +172,7 @@ QtObject {
     }
 
     function loadMore() {
-        if (!root.hasMoreItems) return;
+        if (!root.hasMoreItems || root._isAppending || root._pendingSearchQuery) return;
         root._isAppending = true;
         DaemonClient.sendCommand({
             type: "list_clipboard",
