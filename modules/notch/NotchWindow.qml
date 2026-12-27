@@ -25,9 +25,9 @@ PanelWindow {
         right: true
     }
 
-    // Keep the fullscreen surface unmapped except while showing a menu or popup.
+    // Only explicitly opened panels can bypass fullscreen hiding.
     readonly property bool unmapForFullscreen: activeWindowFullscreen && !screenNotchOpen
-        && !hasActiveNotifications && !(Config.bar?.availableOnFullscreen ?? false)
+        && !(Config.bar?.availableOnFullscreen ?? false)
         && (Config.performance?.unmapOnFullscreen ?? true)
     visible: !unmapForFullscreen
 
@@ -91,33 +91,10 @@ PanelWindow {
     // Check if bar is pinned (use centralized state)
     readonly property bool barPinned: GlobalStates.barPinned
     
-    // Check if bar is hovering (for synchronized reveal when bar is at top)
-    readonly property bool barHoverActive: {
-        if (barPosition !== "top")
-            return false;
-        if (barPanelRef && typeof barPanelRef.hoverActive !== 'undefined') {
-            return barPanelRef.hoverActive;
-        }
-        return false;
-    }
-
-    // Fullscreen detection - check if active toplevel is fullscreen on this screen
-    readonly property bool activeWindowFullscreen: {
-        const toplevel = ToplevelManager.activeToplevel;
-        if (!toplevel || !toplevel.activated)
-            return false;
-        if (screen && toplevel.screens && toplevel.screens.length > 0 && !toplevel.screens.includes(screen))
-            return false;
-
-        return toplevel.fullscreen === true;
-    }
-
-    // Should auto-hide: when bar is not top, bar is unpinned, or fullscreen
-    // Notch hides together with bar, but can be revealed independently by hover
-    readonly property bool shouldAutoHide: barPosition !== "top" || !barPinned || (activeWindowFullscreen && !(Config.bar?.availableOnFullscreen ?? false))
-
-    // Check if the bar for this screen is vertical
-    readonly property bool isBarVertical: barPosition === "left" || barPosition === "right"
+    readonly property bool activeWindowFullscreen: barPanelRef?.activeWindowFullscreen ?? false
+    readonly property bool shouldAutoHide: barPosition !== "top" || !barPinned || activeWindowFullscreen
+    readonly property bool canHoverReveal: (Config.bar?.hoverToReveal ?? true)
+        && (!activeWindowFullscreen || (Config.bar?.availableOnFullscreen ?? false))
 
     // Notch state properties
     readonly property bool screenNotchOpen: screenVisibilities ? (screenVisibilities.dashboard || screenVisibilities.powermenu || screenVisibilities.tools
@@ -140,28 +117,21 @@ PanelWindow {
         return windows.every(w => w.floating === true);
     }
 
-    // reveal logic: show when pinned, open, notification, hover, or empty workspace
     readonly property bool reveal: {
-        // If not auto-hiding (pinned and not fullscreen), always show
-        if (!shouldAutoHide) return true;
-        
-        // Show on interaction (hover, open, notifications)
-        // This works even in fullscreen, ensuring hover always works
-        if (screenNotchOpen || hasActiveNotifications || hoverActive
-                || LiveActivities.banner || LiveActivities.downloads > 0 || LiveActivities.codexTasks > 0
-                || Pomodoro.active) {
+        if (screenNotchOpen || (canHoverReveal && hoverActive))
             return true;
-        }
-        
-        // show on empty or floating workspace (or desktop with no active window)
-        if (!activeWindowFullscreen && (isWorkspaceEmptyOrFloating || !ToplevelManager.activeToplevel?.activated)) {
-            return true;
-        }
-        
-        return false;
+
+        // Follow this screen's top bar even while live activities or alerts are active.
+        if (barPosition === "top")
+            return !!barPanelRef?.visible && !!barPanelRef?.reveal;
+
+        if (activeWindowFullscreen)
+            return false;
+
+        return hasActiveNotifications || LiveActivities.banner || LiveActivities.downloads > 0
+            || LiveActivities.codexTasks > 0 || Pomodoro.active || isWorkspaceEmptyOrFloating
+            || !ToplevelManager.activeToplevel?.activated;
     }
-
-
 
     // Timer to delay hiding the notch after mouse leaves
     Timer {
@@ -210,7 +180,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
 
     mask: Region {
-        item: notchPanel.reveal ? notchRegionContainer : notchHoverRegion
+        item: notchPanel.reveal ? notchRegionContainer : (notchPanel.canHoverReveal ? notchHoverRegion : null)
         Region { item: notchPanel.reveal && activities.enabled ? activities.leftSide : null }
         Region { item: notchPanel.reveal && activities.enabled ? activities.rightSide : null }
     }
