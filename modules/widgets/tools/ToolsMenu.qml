@@ -5,7 +5,6 @@ import qs.modules.globals
 import Quickshell.Io
 
 import qs.modules.services
-import qs.config
 
 ActionGrid {
     id: root
@@ -115,32 +114,11 @@ ActionGrid {
             
              root.itemSelected();
         } else if (action.tooltip === "Color Picker") {
-            DaemonClient.colorpicker();
             root.itemSelected();
-        } else if (action.tooltip === "OCR") {
-            // Build languages string from Config
-            var ocrConfig = Config.system.ocr;
-            var langs = [];
-            
-            if (ocrConfig) {
-                if (ocrConfig.eng !== false) langs.push("eng"); // Default true
-                if (ocrConfig.vie !== false) langs.push("vie"); // Default true - tiếng Việt
-                if (ocrConfig.spa === true) langs.push("spa"); // opt-in
-                if (ocrConfig.lat === true) langs.push("lat");
-                if (ocrConfig.jpn === true) langs.push("jpn");
-                if (ocrConfig.chi_sim === true) langs.push("chi_sim");
-                if (ocrConfig.chi_tra === true) langs.push("chi_tra");
-                if (ocrConfig.kor === true) langs.push("kor");
-            } else {
-                langs = ["eng", "vie"];
-            }
-            
-            if (langs.length === 0) langs.push("eng");
-
-            DaemonClient.ocr(langs);
-            root.itemSelected();
-        } else if (action.tooltip === "QR Code") {
-            DaemonClient.qrScan();
+            Screenshot.pickColor();
+        } else if (action.tooltip === "OCR" || action.tooltip === "QR Code") {
+            GlobalStates.screenshotCaptureMode = action.tooltip === "OCR" ? "text" : "qr";
+            GlobalStates.screenshotToolVisible = true;
             root.itemSelected();
         } else if (action.tooltip === "Google Lens") {
             Screenshot.captureMode = "lens";

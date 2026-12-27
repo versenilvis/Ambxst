@@ -245,6 +245,8 @@ QtObject {
     readonly property string shieldCheck: ""
     readonly property string shield: ""
 
+    readonly property string laptop: "\ue586"
+    readonly property string bulletedList: "\ue2f2"
     readonly property string list: ""
     readonly property string paperPlane: ""
     readonly property string compositor: ""

@@ -199,7 +199,7 @@ apply them, or run `AMBXST_DEV_WATCH=1 ambxst reload` to enable development hot 
 
 <h2><sub><img src="https://raw.githubusercontent.com/Tarikul-Islam-Anik/Telegram-Animated-Emojis/main/Activity/Sparkles.webp" alt="Sparkles" width="32" height="32" /></sub> Features</h2>
 
-* [x] Fast Rust daemon backend (`ambxst-daemon`) with SQLite clipboard indexing
+* [x] Rust daemon (`ambxst-daemon`) with native Wayland clipboard monitoring and SQLCipher history
 * [x] Customizable UI components & themes
 * [x] Deep Hyprland desktop integration
 * [x] Command palette & app launcher
@@ -209,7 +209,8 @@ apply them, or run `AMBXST_DEV_WATCH=1 ambxst reload` to enable development hot 
 * [x] Emoji picker
 * [x] System monitor & resource graphs
 * [x] Media controller with MPRIS
-* [x] Notification center
+* [x] Notification center with cached image thumbnails
+* [x] Shared screenshot selection for OCR and QR/barcode scanning; magnified color picker
 * [x] Wi-Fi & Bluetooth management
 * [x] Audio mixer & EasyEffects integration
 * [x] Screen capture & screen recording
@@ -226,6 +227,8 @@ All user configurations are stored under `~/.config/Ambxst`:
 
 * `config/`: JSON configuration files for themes, bar, dock, notch, workspaces, system, and performance.
 * `binds.json`: User keybinding mappings.
-* `ambxst-daemon`: Standalone Rust daemon handling clipboard history (SQLite), hardware brightness control, system telemetry, and IPC pipe synchronization.
+* `ambxst-daemon`: Standalone Rust daemon handling clipboard history (SQLCipher), hardware brightness control, system telemetry, and IPC pipe synchronization.
+
+**Clipboard upgrades:** The first run migrates the existing SQLite history and its image files. Older daemons cannot open the encrypted database. For backups, stop the daemon and keep both `~/.local/share/Ambxst/clipboard.db` and `~/.local/share/Ambxst/clipboard.key` secure. Losing the key makes the history unreadable; access to both files allows decryption. Image previews are materialized in `$XDG_RUNTIME_DIR/ambxst-clipboard`. Notification history is separate and is not encrypted.
 
 To customize keybindings, edit `~/.config/Ambxst/binds.json` or open the settings UI (`Super + Shift + C`).

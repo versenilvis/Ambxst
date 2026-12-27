@@ -86,3 +86,26 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+
+## Notch design and interaction
+
+- Keep the shelf opened by the notch separate from the Super command palette. Hover previews
+  media. Clicking the background opens the shelf. Controls consume their own clicks.
+- Register each panel in `NotchDashboard.qml` with a fixed place in the bottom selector.
+  Show one panel at a time on the notch surface. Use `PomodoroPanel` as the reference.
+  Keep state and timers in services so switching panels preserves ongoing activities.
+- Use `NotchAction` for rounded controls, one accent per panel, a quiet header, a central
+  scale or timeline and a bottom action row with bold tabular values. Follow
+  `Styling.radius`, `Styling.fontSize`, `Config.theme.font` and `Colors`.
+- Give each icon button an accessible name, hover feedback and a visible keyboard focus state.
+  Keep disabled controls legible. Handle absent artwork, metadata and media capabilities.
+- Keep the Codex logo and single-color waveform fixed around the centered English status.
+  Sweep light only across the gray glyphs. Never display prompts, shell commands or replies.
+- Use `ActivityBubble` for side activities. Show real progress when available. For unknown
+  download totals, sweep a highlight on the track until a measured fraction arrives.
+- Animate container bounds with smooth deceleration and allow reversal mid-transition.
+  Keep type and artwork undistorted. Slide bubbles smoothly without overshoot.
+  Honor zero animation duration and stop continuous effects when hidden.
+- Check narrow and wide layouts, rapid hover reversals, Escape, outside clicks, seek and pause,
+  timer continuity, drink and undo, concurrent activities and notifications. Verify Super still
+  opens the command palette after closing the shelf.

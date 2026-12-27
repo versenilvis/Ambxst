@@ -3,7 +3,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Serialize, Deserialize};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::AsyncReadExt;
+use wl_clipboard_rs::{copy, paste, watch};
+mod store;
+#[cfg(test)]
+mod tests;
 use tokio::sync::mpsc;
 use base64::Engine;
 
@@ -30,25 +34,13 @@ pub struct ClipboardManager {
 }
 
 impl ClipboardManager {
-    pub fn new(db_path: &Path, data_dir: &Path) -> Result<Self, rusqlite::Error> {
-        if let Some(parent) = db_path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        let _ = fs::create_dir_all(data_dir);
+    pub fn new(db_path: &Path, legacy: &Path) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let data_dir = PathBuf::from(std::env::var("XDG_RUNTIME_DIR")?).join("ambxst-clipboard");
+        Self::open(db_path, legacy, data_dir)
+    }
 
-        let conn = Connection::open(db_path)?;
-        conn.busy_timeout(std::time::Duration::from_millis(5000))?;
-        
-        conn.execute_batch("
-            pragma journal_mode = WAL;
-            pragma synchronous = NORMAL;
-            pragma busy_timeout = 5000;
-            pragma cache_size = 2000;
-            pragma mmap_size = 0;
-            pragma foreign_keys = ON;
-        ")?;
-
-        conn.execute_batch("
+    fn open(db_path: &Path, legacy: &Path, data_dir: PathBuf) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let conn = store::open(db_path, legacy, &data_dir, "
             create table if not exists clipboard_items (
                 id integer primary key autoincrement,
                 content_hash text not null unique,
@@ -57,6 +49,7 @@ impl ClipboardManager {
                 full_content text,
                 is_image integer not null default 0,
                 binary_path text,
+                image_data blob,
                 size integer not null default 0,
                 pinned integer not null default 0,
                 alias text,
@@ -78,16 +71,20 @@ impl ClipboardManager {
                 insert into clipboard_fts(rowid, preview, full_content) values (new.id, new.preview, new.full_content);
             end;
             create trigger if not exists clipboard_items_ad after delete on clipboard_items begin
-                delete from clipboard_fts where rowid = old.id;
+                insert into clipboard_fts(clipboard_fts, rowid, preview, full_content)
+                values ('delete', old.id, old.preview, old.full_content);
             end;
-            create trigger if not exists clipboard_items_au after update on clipboard_items begin
-                delete from clipboard_fts where rowid = old.id;
+            create trigger if not exists clipboard_items_au after update of preview, full_content on clipboard_items begin
+                insert into clipboard_fts(clipboard_fts, rowid, preview, full_content)
+                values ('delete', old.id, old.preview, old.full_content);
                 insert into clipboard_fts(rowid, preview, full_content) values (new.id, new.preview, new.full_content);
             end;
         ")?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")?;
 
         let mgr = Self {
-            data_dir: data_dir.to_path_buf(),
+            data_dir,
             conn: Arc::new(Mutex::new(conn)),
         };
         {
@@ -460,18 +457,6 @@ impl ClipboardManager {
         }
 
         let preview = make_preview(content, mime_type);
-        let mut stored_content = content.to_string();
-        let mut binary_path = String::new();
-
-        if content.len() > 10240 {
-            let filename = format!("clipboard_text_{}.txt", ts);
-            let full_path = self.data_dir.join(filename);
-            if fs::write(&full_path, content).is_ok() {
-                binary_path = full_path.to_string_lossy().to_string();
-                stored_content = truncate_string_bytes(content, 10240);
-            }
-        }
-
         conn.execute("
             insert into clipboard_items
               (content_hash, mime_type, preview, full_content, is_image, binary_path, size, pinned, display_index, created_at, updated_at)
@@ -480,8 +465,8 @@ impl ClipboardManager {
             hash,
             mime_type,
             preview,
-            stored_content,
-            binary_path,
+            content,
+            "",
             content.len() as i64,
             ts,
             ts
@@ -517,15 +502,16 @@ impl ClipboardManager {
 
         conn.execute("
             insert into clipboard_items
-              (content_hash, mime_type, preview, full_content, is_image, binary_path, size, pinned, display_index, created_at, updated_at)
-            values (?1, ?2, '[Image]', '', 1, ?3, ?4, 0, 0, ?5, ?6)
+              (content_hash, mime_type, preview, full_content, is_image, binary_path, size, pinned, display_index, created_at, updated_at, image_data)
+            values (?1, ?2, '[Image]', '', 1, ?3, ?4, 0, 0, ?5, ?6, ?7)
         ", params![
             hash,
             mime_type,
             path_str,
             data.len() as i64,
             ts,
-            ts
+            ts,
+            data
         ])?;
 
         let _ = self.prune_internal(&conn);
@@ -655,7 +641,7 @@ impl ClipboardManager {
                             .collect();
                         if let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&raw_b64) {
                             if !bytes.is_empty() {
-                                let ext = if format == "jpg" { "jpeg" } else { format };
+                                let ext = mime_to_ext(&format!("image/{format}"));
                                 let ts = chrono_ms();
                                 let filename = format!("clipboard_{}.{}", ts, ext);
                                 let full_path = self.data_dir.join(filename);
@@ -663,8 +649,8 @@ impl ClipboardManager {
                                     let path_str = full_path.to_string_lossy().to_string();
                                     let mime = format!("image/{}", ext);
                                     let _ = conn.execute(
-                                        "update clipboard_items set is_image=1, mime_type=?1, preview='[Image]', binary_path=?2, full_content='', size=?3 where id=?4",
-                                        params![mime, path_str, bytes.len() as i64, id]
+                                        "update clipboard_items set is_image=1, mime_type=?1, preview='[Image]', binary_path=?2, full_content='', size=?3, image_data=?5 where id=?4",
+                                        params![mime, path_str, bytes.len() as i64, id, bytes]
                                     );
                                     if !binary_path.is_empty() && binary_path != path_str {
                                         let _ = fs::remove_file(binary_path);
@@ -870,90 +856,54 @@ fn mime_to_ext(mime: &str) -> &'static str {
     }
 }
 
-pub fn spawn_watcher(
-    manager: Arc<ClipboardManager>,
-    on_change: mpsc::UnboundedSender<()>,
-) {
-    tokio::spawn(async move {
-        loop {
-            let mut cmd = tokio::process::Command::new("wl-paste");
-            cmd.args(&["--watch", "echo", "CLIPBOARD_CHANGE"])
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::null());
-            unsafe {
-                cmd.pre_exec(|| {
-                    libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
-                    Ok(())
-                });
-            }
-            let mut child = match cmd.spawn() {
-                Ok(child) => child,
-                Err(e) => {
-                    eprintln!("failed to start wl-paste --watch: {}, retrying in 2s", e);
-                    tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
-                    continue;
-                }
-            };
-
-            let stdout = child.stdout.take().unwrap();
-            let reader = BufReader::new(stdout);
-            let mut lines = reader.lines();
-            
-            let mut debounce_task: Option<tokio::task::JoinHandle<()>> = None;
-
-            while let Ok(Some(line)) = lines.next_line().await {
-                if line.trim() == "CLIPBOARD_CHANGE" {
-                    let mgr = manager.clone();
-                    let tx = on_change.clone();
-
-                    if let Some(task) = debounce_task.take() {
-                        task.abort();
+pub fn spawn_watcher(manager: Arc<ClipboardManager>, on_change: mpsc::UnboundedSender<()>) {
+    let runtime = tokio::runtime::Handle::current();
+    std::thread::spawn(move || loop {
+        let watch = || -> Result<(), paste::Error> {
+            let mut watcher = watch::Watcher::new(watch::ClipboardType::Regular, paste::Seat::Unspecified)?;
+            while let Some(event) = watcher.next_event()? {
+                if let watch::ClipboardEvent::Changed { mime_types, mut offer, .. } = event {
+                    // Read from this exact offer, not a later selection with different privacy hints.
+                    match runtime.block_on(check_and_insert(&manager, &mime_types, &mut offer)) {
+                        Ok(true) => { let _ = on_change.send(()); }
+                        Ok(false) => {}
+                        Err(e) => eprintln!("Clipboard insert failed: {e}"),
                     }
-
-                    debounce_task = Some(tokio::spawn(async move {
-                        // wait for spammy events to settle and payload to be ready
-                        tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
-                        
-                        match check_and_insert(&mgr).await {
-                            Ok(inserted) => {
-                                if inserted {
-                                    let _ = tx.send(());
-                                }
-                            }
-                            Err(e) => {
-                                eprintln!("clipboard check/insert error: {}", e);
-                            }
-                        }
-                    }));
                 }
             }
-
-            let _ = child.kill().await;
-            tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-        }
+            Ok(())
+        };
+        if let Err(e) = watch() { eprintln!("Clipboard watcher disconnected: {e}"); }
+        std::thread::sleep(std::time::Duration::from_secs(2));
     });
 }
 
-async fn check_and_insert(manager: &ClipboardManager) -> Result<bool, String> {
-    let mut types = Vec::new();
-    for attempt in 0..3 {
-        if let Ok(t) = wl_paste_list_types().await {
-            if !t.is_empty() {
-                types = t;
-                break;
-            }
-        }
-        tokio::time::sleep(tokio::time::Duration::from_millis(40 * (attempt + 1))).await;
-    }
+async fn read_pipe(fd: std::os::fd::OwnedFd) -> Result<Vec<u8>, std::io::Error> {
+    let mut pipe = tokio::net::unix::pipe::Receiver::from_owned_fd(fd)?.take(64 * 1024 * 1024 + 1);
+    let mut bytes = Vec::new();
+    tokio::time::timeout(std::time::Duration::from_secs(3), pipe.read_to_end(&mut bytes)).await??;
+    if pipe.limit() == 0 { return Err(std::io::Error::other("clipboard item exceeds 64 MiB")); }
+    Ok(bytes)
+}
 
+async fn receive(offer: &mut watch::Offer<'_>, mime: &str) -> Result<Vec<u8>, std::io::Error> {
+    let pipe = offer.receive(mime).map_err(std::io::Error::other)?;
+    read_pipe(pipe.into()).await
+}
+
+async fn receive_text(offer: &mut watch::Offer<'_>, mime: &str) -> Result<String, std::io::Error> {
+    String::from_utf8(receive(offer, mime).await?).map_err(std::io::Error::other)
+}
+
+async fn check_and_insert(manager: &ClipboardManager, types: &[String], offer: &mut watch::Offer<'_>) -> Result<bool, String> {
     // wl-copy --sensitive advertises this hint alongside the plaintext.
     if types.is_empty() || types.iter().any(|m| m == "x-kde-passwordManagerHint") {
         return Ok(false);
     }
 
-    for mime in &types {
+    for mime in types {
         if mime.starts_with("image/") {
-            if let Ok(data) = wl_paste_bytes(mime).await {
+            if let Ok(data) = receive(offer, mime).await {
                 if !data.is_empty() {
                     return manager.insert_image(&data, mime).map_err(|e| e.to_string());
                 }
@@ -962,7 +912,7 @@ async fn check_and_insert(manager: &ClipboardManager) -> Result<bool, String> {
     }
 
     if types.iter().any(|m| m == "text/uri-list") {
-        if let Ok(uri_list) = wl_paste("text/uri-list").await {
+        if let Ok(uri_list) = receive_text(offer, "text/uri-list").await {
             if !uri_list.is_empty() {
                 let cleaned = uri_list.replace('\r', "");
                 return manager.insert_text(&cleaned, "text/uri-list").map_err(|e| e.to_string());
@@ -972,7 +922,7 @@ async fn check_and_insert(manager: &ClipboardManager) -> Result<bool, String> {
 
     // check if html payload contains an image (e.g. google docs image copy)
     if let Some(html_mime) = types.iter().find(|m| m.starts_with("text/html")) {
-        if let Ok(html) = wl_paste(html_mime).await {
+        if let Ok(html) = receive_text(offer, html_mime).await {
             if !html.is_empty() {
                 if let Some((img_bytes, img_mime)) = extract_image_from_html(&html).await {
                     let stripped = strip_html_tags(&html);
@@ -986,7 +936,7 @@ async fn check_and_insert(manager: &ClipboardManager) -> Result<bool, String> {
 
     for mime in &["text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING"] {
         if types.iter().any(|m| m == mime) {
-            if let Ok(text) = wl_paste(mime).await {
+            if let Ok(text) = receive_text(offer, mime).await {
                 if !text.trim().is_empty() {
                     let cleaned = text.replace('\r', "");
                     return manager.insert_text(&cleaned, "text/plain").map_err(|e| e.to_string());
@@ -995,9 +945,9 @@ async fn check_and_insert(manager: &ClipboardManager) -> Result<bool, String> {
         }
     }
 
-    for mime in &types {
+    for mime in types {
         if mime.starts_with("text/") {
-            if let Ok(text) = wl_paste(mime).await {
+            if let Ok(text) = receive_text(offer, mime).await {
                 if !text.trim().is_empty() {
                     let cleaned = text.replace('\r', "");
                     return manager.insert_text(&cleaned, mime).map_err(|e| e.to_string());
@@ -1009,106 +959,31 @@ async fn check_and_insert(manager: &ClipboardManager) -> Result<bool, String> {
     Ok(false)
 }
 
-async fn wl_paste(mime: &str) -> Result<String, String> {
-    for _ in 0..2 {
-        let child_fut = tokio::process::Command::new("wl-paste")
-            .args(&["--no-newline", "--type", mime])
-            .output();
-
-        if let Ok(Ok(out)) = tokio::time::timeout(tokio::time::Duration::from_millis(1500), child_fut).await {
-            if out.status.success() {
-                return Ok(String::from_utf8_lossy(&out.stdout).to_string());
-            }
-        }
-        tokio::time::sleep(tokio::time::Duration::from_millis(30)).await;
-    }
-    Err("wl-paste failed or timed out".to_string())
-}
-
-async fn wl_paste_bytes(mime: &str) -> Result<Vec<u8>, String> {
-    for _ in 0..2 {
-        let child_fut = tokio::process::Command::new("wl-paste")
-            .args(&["--no-newline", "--type", mime])
-            .output();
-
-        if let Ok(Ok(out)) = tokio::time::timeout(tokio::time::Duration::from_millis(1500), child_fut).await {
-            if out.status.success() {
-                return Ok(out.stdout);
-            }
-        }
-        tokio::time::sleep(tokio::time::Duration::from_millis(30)).await;
-    }
-    Err("wl-paste bytes failed or timed out".to_string())
-}
-
-async fn wl_paste_list_types() -> Result<Vec<String>, String> {
-    for _ in 0..2 {
-        let child_fut = tokio::process::Command::new("wl-paste")
-            .arg("--list-types")
-            .output();
-
-        if let Ok(Ok(out)) = tokio::time::timeout(tokio::time::Duration::from_millis(1500), child_fut).await {
-            if out.status.success() {
-                let s = String::from_utf8_lossy(&out.stdout);
-                let mut list = Vec::new();
-                for line in s.lines() {
-                    let trimmed = line.trim();
-                    if !trimmed.is_empty() {
-                        list.push(trimmed.to_string());
-                    }
-                }
-                if !list.is_empty() {
-                    return Ok(list);
-                }
-            }
-        }
-        tokio::time::sleep(tokio::time::Duration::from_millis(30)).await;
-    }
-    Err("wl-paste list types failed or timed out".to_string())
-}
-
-pub async fn copy_to_clipboard(item: &ClipboardItem) -> Result<(), std::io::Error> {
-    let mime = if item.mime_type.is_empty() { "text/plain" } else { &item.mime_type };
-    if item.is_image == 1 && !item.binary_path.is_empty() {
-        let file = fs::read(&item.binary_path)?;
-        let mut child = tokio::process::Command::new("wl-copy")
-            .args(&["--type", mime])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()?;
-        if let Some(mut stdin) = child.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            let _ = stdin.write_all(&file).await;
-            // drop stdin → EOF → wl-copy serves the data and stays alive as server
-        }
-    } else {
-        let mut child = tokio::process::Command::new("wl-copy")
-            .args(&["--type", mime])
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()?;
-        if let Some(mut stdin) = child.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            let _ = stdin.write_all(item.full_content.as_bytes()).await;
-        }
-        // detach — wl-copy keeps running until another app replaces the selection
-        let _ = child;
-    }
-    Ok(())
+pub async fn copy_to_clipboard(item: ClipboardItem) -> Result<(), std::io::Error> {
+    tokio::task::spawn_blocking(move || {
+        let bytes = if item.is_image == 1 {
+            fs::read(item.binary_path)?
+        } else {
+            item.full_content.into_bytes()
+        };
+        let mime = if item.mime_type.is_empty() || item.mime_type == "text/plain" {
+            copy::MimeType::Text
+        } else {
+            copy::MimeType::Specific(item.mime_type)
+        };
+        copy::Options::new().copy(copy::Source::Bytes(bytes.into_boxed_slice()), mime)
+            .map_err(std::io::Error::other)
+    }).await?
 }
 
 pub fn clear_system_clipboard_if_matches(hash: &str) {
-    let hash_clone = hash.to_string();
-    tokio::spawn(async move {
-        if let Ok(text) = wl_paste("text/plain").await {
-            let cur_hash = format!("{:x}", md5::compute(text));
-            if cur_hash == hash_clone {
-                let _ = tokio::process::Command::new("wl-copy")
-                    .arg("--clear")
-                    .output()
-                    .await;
+    let hash = hash.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let Ok((pipe, _)) = paste::get_contents(paste::ClipboardType::Regular,
+            paste::Seat::Unspecified, paste::MimeType::Text) else { return; };
+        if let Ok(bytes) = tokio::runtime::Handle::current().block_on(read_pipe(pipe.into())) {
+            if format!("{:x}", md5::compute(bytes)) == hash {
+                let _ = copy::clear(copy::ClipboardType::Regular, copy::Seat::All);
             }
         }
     });

@@ -51,52 +51,34 @@ PanelWindow {
     readonly property bool isPowermenuOpen: screenVisibilities ? screenVisibilities.powermenu : false
     readonly property bool isToolsOpen: screenVisibilities ? screenVisibilities.tools : false
 
-    readonly property bool isPomodoroOpen: screenVisibilities?.pomodoro ?? false
-    onIsPomodoroOpenChanged: {
-        if (isPomodoroOpen) {
-            notchContainer.stackView.push(pomodoroView);
-            Qt.callLater(() => notchContainer.forceActiveFocus());
-        } else if (notchContainer.stackView.currentItem === pomodoroView) {
-            notchContainer.stackView.pop();
+    readonly property Item targetView: screenVisibilities?.shelf ? shelfView
+        : isDashboardOpen ? dashboardView
+        : isPowermenuOpen ? powermenuView : isToolsOpen ? toolsMenuView
+        : screenVisibilities?.pomodoro ? pomodoroView : null
+
+    onTargetViewChanged: Qt.callLater(syncStack)
+
+    function syncStack() {
+        const stack = notchContainer.stackView;
+        if (stack.busy) return;
+        if (targetView) {
+            if (stack.currentItem === targetView) return;
+            if (stack.depth > 1) stack.replace(targetView);
+            else stack.push(targetView);
+            Qt.callLater(() => {
+                if (targetView && stack.currentItem === targetView) notchContainer.forceActiveFocus();
+            });
+        } else if (stack.depth > 1) {
+            stack.pop();
+            notchContainer.isShowingDefault = true;
+            notchContainer.isShowingNotifications = false;
         }
     }
 
-    onIsDashboardOpenChanged: {
-        if (isDashboardOpen) {
-            notchContainer.stackView.push(dashboardView);
-            Qt.callLater(() => notchContainer.forceActiveFocus());
-        } else {
-            if (notchContainer.stackView.depth > 1) {
-                notchContainer.stackView.pop();
-                notchContainer.isShowingDefault = true;
-                notchContainer.isShowingNotifications = false;
-            }
-        }
-    }
-
-    onIsPowermenuOpenChanged: {
-        if (isPowermenuOpen) {
-            notchContainer.stackView.push(powermenuView);
-            Qt.callLater(() => notchContainer.forceActiveFocus());
-        } else {
-            if (notchContainer.stackView.depth > 1) {
-                notchContainer.stackView.pop();
-                notchContainer.isShowingDefault = true;
-                notchContainer.isShowingNotifications = false;
-            }
-        }
-    }
-
-    onIsToolsOpenChanged: {
-        if (isToolsOpen) {
-            notchContainer.stackView.push(toolsMenuView);
-            Qt.callLater(() => notchContainer.forceActiveFocus());
-        } else {
-            if (notchContainer.stackView.depth > 1) {
-                notchContainer.stackView.pop();
-                notchContainer.isShowingDefault = true;
-                notchContainer.isShowingNotifications = false;
-            }
+    Connections {
+        target: notchContainer.stackView
+        function onBusyChanged() {
+            if (!notchContainer.stackView.busy) Qt.callLater(notchPanel.syncStack);
         }
     }
 
@@ -139,7 +121,7 @@ PanelWindow {
 
     // Notch state properties
     readonly property bool screenNotchOpen: screenVisibilities ? (screenVisibilities.dashboard || screenVisibilities.powermenu || screenVisibilities.tools
-        || screenVisibilities.pomodoro) : false
+        || screenVisibilities.pomodoro || screenVisibilities.shelf) : false
     readonly property bool hasActiveNotifications: Notifications.popupList.length > 0
 
     // Hover state with delay to prevent flickering
@@ -272,6 +254,11 @@ PanelWindow {
         visible: false
     }
 
+    NotchDashboard {
+        id: shelfView
+        visible: false
+    }
+
     PomodoroPanel {
         id: pomodoroView
         visible: false
@@ -381,9 +368,8 @@ PanelWindow {
                 id: activities
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: notchContainer.width
-                y: notchContainer.anchors.topMargin + 4
+                y: notchContainer.y + Math.round((notchContainer.collapsedHeight - height) / 2)
                 expanded: notchPanel.screenNotchOpen || notchContainer.stackView.busy
-                showTimer: notchRegionHover.hovered && !notchPanel.hasActiveNotifications
             }
         }
 
@@ -445,8 +431,7 @@ PanelWindow {
                 enabled: Config.animDuration > 0
                 NumberAnimation {
                     duration: Config.animDuration
-                    easing.type: Easing.OutBack
-                    easing.overshoot: 1.2
+                    easing.type: Easing.OutQuart
                 }
             }
 

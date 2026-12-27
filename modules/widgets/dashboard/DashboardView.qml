@@ -6,12 +6,9 @@ Item {
     implicitWidth: dashboardItem.implicitWidth
     implicitHeight: dashboardItem.implicitHeight
 
-    readonly property int leftPanelWidth: 44
-
     Dashboard {
         id: dashboardItem
         anchors.fill: parent
-        leftPanelWidth: parent.leftPanelWidth
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Escape) {

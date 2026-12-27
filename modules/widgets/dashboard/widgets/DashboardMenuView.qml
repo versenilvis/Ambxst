@@ -1,247 +1,320 @@
 pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Layouts
 import QtQuick.Controls
-import Quickshell.Services.Mpris
-import qs.modules.theme
-import qs.modules.components
-import qs.modules.services
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Widgets
 import qs.modules.globals
+import qs.modules.notch
+import qs.modules.services
+import qs.modules.theme
+import qs.modules.widgets.defaultview
 import qs.config
 
 Item {
     id: root
 
-    implicitWidth: 570
-    implicitHeight: 210
+    implicitHeight: 282
+    readonly property color tile: Qt.tint(Colors.background, Qt.rgba(1, 1, 1, 0.075))
+    readonly property date now: clock.date
+    property int monthShift: 0
+    readonly property date month: new Date(now.getFullYear(), now.getMonth() + monthShift, 1)
+    readonly property string consumer: "notch-" + (Screen.name || "default")
 
-    signal requestBack()
-    signal openHydration()
+    SystemClock { id: clock; precision: SystemClock.Minutes }
+    onVisibleChanged: {
+        SystemResources.setConsumerActive(consumer, visible);
+        if (!visible) monthShift = 0;
+    }
+    Component.onDestruction: SystemResources.setConsumerActive(consumer, false)
 
-    readonly property var player: MprisController.activePlayer
-    readonly property bool isMediaPlaying: player !== null && ((player.playbackState === MprisPlaybackState.Playing) || (player.isPlaying === true)) && (player.trackTitle && player.trackTitle.trim() !== "" && player.trackTitle !== "Unknown Title" && player.trackTitle !== "Unknown Track" && player.trackTitle !== "Unknown")
-
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 12
-        spacing: 12
-
-        // top bar: back button (if media active) + title
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 32
-            spacing: 10
-
-            // back button to media view
-            Rectangle {
-                visible: root.isMediaPlaying
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                radius: 16
-                color: backHover.hovered ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.06)
-                border.width: 1
-                border.color: Qt.rgba(1, 1, 1, 0.08)
-
-                Behavior on color {
-                    ColorAnimation { duration: 120 }
-                }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: Icons.arrowLeft
-                    font.family: Icons.font
-                    font.pixelSize: 15
-                    color: backHover.hovered ? "#ffffff" : Qt.rgba(1, 1, 1, 0.7)
-                }
-
-                HoverHandler { id: backHover }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.requestBack()
-                }
-            }
-
-            Text {
-                text: "Menu"
-                font.family: Styling.defaultFont
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
-                color: "#ffffff"
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            Item { Layout.fillWidth: true }
+    component Caption: Text {
+        font.family: Config.theme.font
+        font.pixelSize: Styling.fontSize(-2)
+        font.weight: Font.Medium
+        color: Colors.overBackground
+    }
+    component Stat: Row {
+        required property string icon
+        required property string value
+        spacing: 5
+        Caption {
+            text: parent.icon
+            font.family: Icons.font
+            font.pixelSize: 15
+            color: Colors.primary
+            anchors.verticalCenter: parent.verticalCenter
         }
+        Caption { text: parent.value; anchors.verticalCenter: parent.verticalCenter }
+    }
 
-        // app items grid
-        GridLayout {
+    RowLayout {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 6
+        spacing: 15
+        height: 32
+        Caption {
+            text: player.hasValidPlayer ? Qt.formatDateTime(root.now, "hh:mm  ·  ddd, d MMM")
+                                       : Qt.formatDate(root.now, "dddd, d MMMM")
+            font.pixelSize: Styling.fontSize(1)
+            font.weight: Font.DemiBold
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            columns: 2
-            columnSpacing: 10
-            rowSpacing: 10
+        }
+        Stat {
+            visible: SystemResources.cpuTemp > 0
+            icon: Icons.temperature
+            value: SystemResources.cpuTemp + "°C"
+        }
+        Stat {
+            visible: SystemResources.ramTotal > 0
+            icon: Icons.ram
+            value: Math.round(SystemResources.ramUsage) + "%"
+        }
+        Stat {
+            visible: Battery.available
+            icon: Battery.isPluggedIn ? Icons.batteryCharging : Icons.batteryHigh
+            value: Math.round(Battery.percentage) + "%"
+        }
+        NotchAction {
+            glyph: Icons.gear
+            hint: "Settings"
+            implicitWidth: 32
+            implicitHeight: 32
+            onClicked: {
+                Visibilities.setActiveModule("");
+                GlobalStates.settingsVisible = true;
+            }
+        }
+    }
 
-            // hydration app tile
+    Item {
+        anchors.left: parent.left
+        anchors.right: calendar.left
+        anchors.rightMargin: 10
+        y: calendar.y
+        height: calendar.height
+        NotchMediaView {
+            id: player
+            dashboardMode: true
+            expandedState: true
+            visible: hasValidPlayer
+            anchors.fill: parent
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: !player.hasValidPlayer
+            radius: Styling.radius(4)
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Qt.tint("#101016", Qt.rgba(Colors.primary.r, Colors.primary.g, Colors.primary.b, 0.29)) }
+                GradientStop { position: 1; color: "#181821" }
+            }
+            // Static record grooves leave the clock legible without an animated wallpaper.
+            ClippingRectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: "transparent"
+                Repeater {
+                    model: 7
+                    Rectangle {
+                        required property int index
+                        width: 42 + 23 * index
+                        height: width
+                        radius: width / 2
+                        x: parent.width * 0.81 - radius
+                        y: 64 - radius
+                        color: index === 0 ? Colors.primaryFixed : "transparent"
+                        border.width: 1
+                        border.color: "#22ffffff"
+                    }
+                }
+            }
+            Caption {
+                x: 22
+                y: 24
+                color: "white"
+                font.pixelSize: 62
+                font.weight: Font.Medium
+                font.letterSpacing: -2
+                text: Qt.formatTime(root.now, "hh:mm")
+            }
             Rectangle {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                radius: 16
-                color: hydCardHover.hovered ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(1, 1, 1, 0.05)
-                border.width: 1
-                border.color: hydCardHover.hovered ? Qt.rgba(56, 189, 248, 0.35) : Qt.rgba(1, 1, 1, 0.08)
-
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on border.color { ColorAnimation { duration: 120 } }
-
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 14
+                height: 46
+                radius: 23
+                color: "#8009090e"
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 12
-
-                    Rectangle {
-                        Layout.preferredWidth: 42
-                        Layout.preferredHeight: 42
-                        radius: 12
-                        color: Qt.rgba(0, 122, 255, 0.15)
-                        border.width: 1
-                        border.color: Qt.rgba(56, 189, 248, 0.3)
-
-                        Canvas {
-                            anchors.centerIn: parent
-                            width: 14
-                            height: 18
-                            antialiasing: true
-                            onPaint: {
-                                var ctx = getContext("2d");
-                                ctx.clearRect(0, 0, width, height);
-                                ctx.fillStyle = "#38bdf8";
-                                ctx.beginPath();
-                                ctx.moveTo(width / 2, 0);
-                                ctx.bezierCurveTo(width * 0.75, height * 0.32, width, height * 0.58, width, height * 0.74);
-                                ctx.bezierCurveTo(width, height * 0.95, width * 0.78, height, width / 2, height);
-                                ctx.bezierCurveTo(width * 0.22, height, 0, height * 0.95, 0, height * 0.74);
-                                ctx.bezierCurveTo(0, height * 0.58, width * 0.25, height * 0.32, width / 2, 0);
-                                ctx.closePath();
-                                ctx.fill();
+                    anchors.margins: 6
+                    spacing: 8
+                    NotchAction {
+                        ink: "white"
+                        glyph: Audio.muted ? Icons.speakerSlash : Audio.isHeadphones ? Icons.headphones : Icons.speakerHigh
+                        hint: Audio.muted ? "Unmute" : "Mute"
+                        onClicked: Audio.toggleMute()
+                    }
+                    Slider {
+                        id: volume
+                        Accessible.name: "Volume"
+                        Layout.fillWidth: true
+                        value: Audio.volume
+                        onMoved: Audio.setVolume(value)
+                        background: Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: volume.availableWidth
+                            x: volume.leftPadding
+                            height: 5
+                            radius: 3
+                            color: "#35ffffff"
+                            Rectangle {
+                                width: parent.width * volume.visualPosition
+                                height: parent.height
+                                radius: parent.radius
+                                color: Colors.primaryFixed
                             }
                         }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 3
-
-                        Text {
-                            text: "Hydration"
-                            font.family: Styling.defaultFont
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                            color: "#ffffff"
-                        }
-
-                        Text {
-                            text: HydrationService.enabled ? ("Every " + HydrationService.intervalMinutes + "m • " + HydrationService.todayCount + " drinks today") : "Tap to configure reminder"
-                            font.family: Styling.defaultFont
-                            font.pixelSize: 12
-                            color: Qt.rgba(1, 1, 1, 0.5)
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
+                        handle: Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: volume.leftPadding + volume.visualPosition * (volume.availableWidth - width)
+                            width: 12; height: 12; radius: 6
+                            color: "white"
                         }
                     }
-
-                    Text {
-                        text: Icons.caretRight
-                        font.family: Icons.font
-                        font.pixelSize: 14
-                        color: Qt.rgba(1, 1, 1, 0.3)
+                    Caption {
+                        Layout.rightMargin: 10
+                        color: "white"
+                        text: Math.round(Audio.volume * 100) + "%"
                     }
-                }
-
-                HoverHandler { id: hydCardHover }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.openHydration()
                 }
             }
+        }
+    }
 
-            // quick controls tile
-            Rectangle {
+    Rectangle {
+        id: calendar
+        anchors.right: parent.right
+        y: 42
+        width: 222
+        height: 188
+        radius: Styling.radius(4)
+        color: root.tile
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 2
+            RowLayout {
+                spacing: 2
+                NotchAction {
+                    Layout.fillWidth: true
+                    implicitHeight: 26
+                    glyph: Icons.clock
+                    text: Qt.formatDate(root.month, "MMMM yyyy")
+                    hint: "Today"
+                    onClicked: root.monthShift = 0
+                }
+                NotchAction {
+                    implicitWidth: 26; implicitHeight: 26
+                    glyph: Icons.caretLeft
+                    iconSize: 12
+                    hint: "Previous month"
+                    onClicked: root.monthShift--
+                }
+                NotchAction {
+                    implicitWidth: 26; implicitHeight: 26
+                    glyph: Icons.caretRight
+                    iconSize: 12
+                    hint: "Next month"
+                    onClicked: root.monthShift++
+                }
+            }
+            DayOfWeekRow {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 16
+                locale: days.locale
+                delegate: Caption {
+                    required property var model
+                    horizontalAlignment: Text.AlignHCenter
+                    text: model.narrowName
+                    opacity: 0.52
+                    font.pixelSize: Styling.fontSize(-3)
+                }
+            }
+            MonthGrid {
+                id: days
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 16
-                color: controlsCardHover.hovered ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(1, 1, 1, 0.05)
-                border.width: 1
-                border.color: controlsCardHover.hovered ? Qt.rgba(255, 255, 255, 0.2) : Qt.rgba(1, 1, 1, 0.08)
-
-                Behavior on color { ColorAnimation { duration: 120 } }
-                Behavior on border.color { ColorAnimation { duration: 120 } }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 12
-
+                month: root.month.getMonth()
+                year: root.month.getFullYear()
+                spacing: 0
+                padding: 0
+                delegate: Item {
+                    required property var model
+                    readonly property bool today: model.day === root.now.getDate()
+                        && model.month === root.now.getMonth() && model.year === root.now.getFullYear()
                     Rectangle {
-                        Layout.preferredWidth: 42
-                        Layout.preferredHeight: 42
-                        radius: 12
-                        color: Qt.rgba(1, 1, 1, 0.08)
-                        border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.12)
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: Icons.faders
-                            font.family: Icons.font
-                            font.pixelSize: 18
-                            color: "#ffffff"
-                        }
+                        anchors.centerIn: parent
+                        width: 20; height: 20; radius: 10
+                        visible: parent.today
+                        color: Colors.primary
                     }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 3
-
-                        Text {
-                            text: "Controls"
-                            font.family: Styling.defaultFont
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                            color: "#ffffff"
-                        }
-
-                        Text {
-                            text: "Volume, brightness & system"
-                            font.family: Styling.defaultFont
-                            font.pixelSize: 12
-                            color: Qt.rgba(1, 1, 1, 0.5)
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-                    }
-
-                    Text {
-                        text: Icons.caretRight
-                        font.family: Icons.font
-                        font.pixelSize: 14
-                        color: Qt.rgba(1, 1, 1, 0.3)
-                    }
-                }
-
-                HoverHandler { id: controlsCardHover }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        Visibilities.setActiveModule("controls");
+                    Caption {
+                        anchors.centerIn: parent
+                        text: parent.model.day
+                        color: parent.today ? Colors.overPrimary : Colors.overBackground
+                        opacity: parent.model.month === days.month ? 1 : 0.26
+                        font.weight: parent.today ? Font.Bold : Font.Medium
                     }
                 }
             }
+        }
+    }
+
+    RowLayout {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        spacing: 6
+        component Toggle: NotchAction {
+            Layout.fillWidth: true
+            implicitHeight: 40
+            fill: root.tile
+            Accessible.checkable: true
+            Accessible.checked: active
+        }
+        Toggle {
+            glyph: active ? Icons.wifiHigh : Icons.wifiOff
+            text: "Wi-Fi"
+            active: NetworkService.wifiEnabled
+            onClicked: NetworkService.toggleWifi()
+        }
+        Toggle {
+            glyph: Icons.bluetooth
+            text: "Bluetooth"
+            active: BluetoothService.enabled
+            onClicked: BluetoothService.toggle()
+        }
+        Toggle {
+            glyph: active ? Icons.bellSlash : Icons.bell
+            text: "DND"
+            active: Notifications.silent
+            onClicked: Notifications.silent = !Notifications.silent
+        }
+        Toggle {
+            glyph: Icons.nightLight
+            text: "Night light"
+            active: NightLightService.active
+            onClicked: NightLightService.toggle()
+        }
+        Toggle {
+            glyph: Icons.caffeine
+            text: "Caffeine"
+            active: CaffeineService.inhibit
+            onClicked: CaffeineService.toggleInhibit()
         }
     }
 }

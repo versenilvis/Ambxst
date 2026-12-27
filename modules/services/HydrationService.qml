@@ -4,7 +4,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import qs.modules.globals
 
 Singleton {
     id: root
@@ -114,7 +113,6 @@ Singleton {
     function triggerAlert() {
         root.remainingSeconds = 0;
         root.alertActive = true;
-        GlobalStates.notchBounce();
 
         try {
             notifProcess.command = [

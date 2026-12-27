@@ -12,7 +12,7 @@ Item {
     required property string glyph
     required property string hint
     property bool progressBar: false
-    property string amount: ""
+    property bool pulse: false
     property string icon: ""
     property bool leftSide: false
     property color accent: Colors.overBackground
@@ -25,8 +25,7 @@ Item {
     Behavior on expansion {
         NumberAnimation {
             duration: Config.animDuration * (root.active ? 1.5 : 0.65)
-            easing.type: root.active ? Easing.OutBack : Easing.InQuad
-            easing.overshoot: 2
+            easing.type: root.active ? Easing.OutQuart : Easing.InOutCubic
         }
     }
     width: (diameter + 8) * expansion
@@ -41,13 +40,35 @@ Item {
         height: width
         radius: width / 2
         x: root.leftSide ? 0 : root.width - width
-        scale: root.expansion * (tap.pressed ? 0.9 : hover.hovered ? 1.06 : 1)
+        scale: tap.pressed ? 0.95 : hover.hovered ? 1.035 : 1
+        Behavior on scale {
+            NumberAnimation { duration: Config.animDuration / 3; easing.type: Easing.OutCubic }
+        }
         opacity: Math.min(1, root.expansion * 2)
 
         Rectangle {
             anchors.fill: parent
             radius: width / 2
             color: Qt.alpha(root.accent, hover.hovered ? 0.17 : 0.045)
+        }
+        Rectangle {
+            id: glow
+            anchors.fill: parent
+            visible: root.pulse
+            radius: width / 2
+            property real intensity: 0
+            opacity: hover.hovered ? 0.95 : 0.32 + 0.46 * intensity
+            border.color: Qt.alpha(root.accent, 0.72)
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(root.accent, 0.12) }
+                GradientStop { position: 1; color: Qt.alpha(root.accent, 0.64) }
+            }
+            SequentialAnimation on intensity {
+                running: glow.visible && root.active && Config.animDuration > 0
+                loops: Animation.Infinite
+                NumberAnimation { from: 0; to: 1; duration: 1100; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 1; to: 0; duration: 1500; easing.type: Easing.InOutSine }
+            }
         }
         ActivityRing {
             visible: !root.progressBar && root.progress >= 0
@@ -62,11 +83,15 @@ Item {
             width: 22
             height: width
             source: root.icon
+            scale: tap.pressed ? 0.94 : hover.hovered ? 1.1 : 1
+            Behavior on scale {
+                NumberAnimation { duration: Config.animDuration / 2; easing.type: Easing.OutCubic }
+            }
         }
         Text {
             visible: iconImage.status !== Image.Ready
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: root.progressBar ? (root.progress < 0 ? -5 : -3) : 0
+            anchors.verticalCenterOffset: root.progressBar ? -3 : 0
             text: root.glyph
             font.family: Icons.font
             font.pixelSize: 16
@@ -74,7 +99,8 @@ Item {
         }
         Rectangle {
             id: track
-            visible: root.progressBar && root.progress >= 0
+            visible: root.progressBar
+            clip: true
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 7
@@ -87,21 +113,30 @@ Item {
                 height: track.height
                 radius: track.radius
                 color: root.accent
+                Behavior on width {
+                    enabled: root.active && root.progress >= 0
+                    NumberAnimation { duration: Math.min(140, Config.animDuration) }
+                }
             }
-        }
-        Text {
-            visible: root.progressBar && root.progress < 0
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 3
-            width: parent.width - 6
-            horizontalAlignment: Text.AlignHCenter
-            text: root.amount
-            color: root.accent
-            font.family: Config.theme.font
-            font.pixelSize: 9
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: 7
+            Rectangle {
+                id: sweep
+                visible: root.progress < 0 && Config.animDuration > 0
+                width: track.width * 0.85
+                height: track.height
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "transparent" }
+                    GradientStop { position: 0.5; color: root.accent }
+                    GradientStop { position: 1; color: "transparent" }
+                }
+                NumberAnimation on x {
+                    running: sweep.visible
+                    from: -sweep.width
+                    to: track.width
+                    duration: 1100
+                    loops: Animation.Infinite
+                }
+            }
         }
         HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
         TapHandler { id: tap; onTapped: root.clicked() }

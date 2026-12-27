@@ -11,7 +11,6 @@ Item {
     id: root
 
     required property bool expanded
-    required property bool showTimer
     readonly property alias leftSide: leftRow
     readonly property alias rightSide: rightRow
     readonly property bool hovered: leftHover.hovered || rightHover.hovered
@@ -35,7 +34,8 @@ Item {
             leftSide: true
             icon: LiveActivities.codexIcon
             glyph: Icons.terminal
-            accent: Colors.blue
+            pulse: true
+            accent: "#879dff"
             hint: LiveActivities.codexStatus
             onClicked: LiveActivities.focusCodex()
         }
@@ -49,16 +49,14 @@ Item {
         ActivityBubble {
             active: LiveActivities.downloads > 0
             progressBar: true
-            amount: LiveActivities.sizeLabel(LiveActivities.bytes).replace(" ", "").replace(/([KMG])B$/, "$1")
             glyph: Icons.arrowDown
-            hint: LiveActivities.downloads + " ↓ " + LiveActivities.sizeLabel(LiveActivities.bytes)
-                + (progress >= 0 ? " · " + Math.round(progress * 100) + "%" : "")
+            hint: "Downloads" + (progress >= 0 ? " · " + Math.round(progress * 100) + "%" : "")
             progress: LiveActivities.progress
             onClicked: Quickshell.execDetached(["sh", "-c", 'xdg-open "$(xdg-user-dir DOWNLOAD)"'])
         }
 
         ActivityBubble {
-            active: !root.expanded && (Pomodoro.active || root.showTimer || rightHover.hovered)
+            active: !root.expanded && Pomodoro.active
             glyph: Pomodoro.paused ? Icons.pause : Icons.timer
             accent: Pomodoro.accent
             progress: !Pomodoro.active ? 1 : Pomodoro.stopwatch
@@ -67,14 +65,8 @@ Item {
             onClicked: Visibilities.setActiveModule("pomodoro")
         }
 
-        Item {
-            visible: HydrationService.enabled
-            width: hydration.width + 8
-            height: hydration.height
-            HydrationButton {
-                id: hydration
-                anchors.right: parent.right
-            }
+        HydrationButton {
+            active: HydrationService.enabled && !root.expanded
         }
     }
 }

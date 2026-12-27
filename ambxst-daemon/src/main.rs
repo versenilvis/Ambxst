@@ -195,8 +195,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let _ = std::process::Command::new("killall").arg("-q").arg("wl-paste").status();
-
     use std::os::unix::io::AsRawFd;
     let lock_file = std::fs::OpenOptions::new()
         .read(true)
@@ -835,7 +833,9 @@ async fn handle_client(
                     if let Some(mgr) = mgr {
                         tokio::spawn(async move {
                             if let Ok(Some(item)) = mgr.get_item(id) {
-                                let _ = clipboard::copy_to_clipboard(&item).await;
+                                if let Err(e) = clipboard::copy_to_clipboard(item).await {
+                                    eprintln!("Clipboard copy failed: {e}");
+                                }
                             }
                         });
                     }

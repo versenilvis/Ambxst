@@ -1,497 +1,320 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Layouts
 import QtQuick.Controls
-import QtQuick.Effects
-import Quickshell.Hyprland
-import Quickshell.Services.Mpris
-import qs.modules.theme
-import qs.modules.components
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Widgets
+import qs.modules.notch
 import qs.modules.services
-import qs.modules.bar.workspaces
+import qs.modules.theme
 import qs.config
-import "../../defaultview/media_detector.js" as MediaDetector
 
-Item {
+Rectangle {
     id: root
-    implicitWidth: 570
-    implicitHeight: 190
 
-    readonly property var player: MprisController.activePlayer
-    readonly property bool isPlaying: (player?.playbackState === MprisPlaybackState.Playing) || (player?.isPlaying === true)
-    readonly property real position: player?.position ?? 0.0
-    readonly property real length: player?.length ?? 1.0
-
-    readonly property var detectedInfo: MediaDetector.detectMedia(player, typeof HyprlandData !== "undefined" ? HyprlandData.windowList : [])
-
-    readonly property string mediaArtUrl: {
-        if (player?.trackArtUrl && player.trackArtUrl !== "") {
-            return player.trackArtUrl;
-        }
-        let domain = detectedInfo?.domain || "";
-        if (domain && domain !== "") {
-            return "https://www.google.com/s2/favicons?domain=" + encodeURIComponent(domain) + "&sz=128";
-        }
-        return "";
+    required property var media
+    readonly property var player: media.player
+    property string chooser: ""
+    onVisibleChanged: if (!visible) chooser = ""
+    onEnabledChanged: if (!enabled) chooser = ""
+    readonly property string artist: {
+        const value = media.detectedInfo.artist?.trim() || "";
+        return /^(unknown( artist)?|youtube creator|spotify artist|soundcloud creator|facebook creator|x user)$/i.test(value) ? "" : value;
     }
-    readonly property bool hasArtwork: mediaArtUrl !== ""
-    readonly property bool hasValidTrack: player !== null && (isPlaying || (player.trackTitle && player.trackTitle.trim() !== "" && player.trackTitle !== "Unknown Title" && player.trackTitle !== "Unknown Track" && player.trackTitle !== "Unknown"))
-
-    readonly property bool isYouTube: {
-        if (!player) return false;
-        let id = (player.identity || "").toLowerCase();
-        let dbus = (player.dbusName || "").toLowerCase();
-        let title = ((detectedInfo?.title || "") + " " + (player.trackTitle || "")).toLowerCase();
-        let artist = ((detectedInfo?.artist || "") + " " + (player.trackArtist || "")).toLowerCase();
-        let art = (player.trackArtUrl || "").toLowerCase();
-        let domain = detectedInfo?.domain || "";
-
-        if (domain === "youtube.com") return true;
-        if (artist.includes("vevo") || title.includes("vevo")) return true;
-        if (artist.includes("youtube") || title.includes("youtube") || id.includes("youtube") || dbus.includes("youtube")) return true;
-        if (art.includes("ytimg") || art.includes("youtube.com") || art.includes("ggpht.com")) return true;
-        return false;
+    readonly property string sourceName: {
+        const domain = media.detectedInfo.domain;
+        if (domain === "youtube.com") return "YouTube";
+        if (domain === "spotify.com") return "Spotify";
+        return domain || player?.identity || "Media";
     }
-    readonly property bool isSpotify: {
-        if (!player) return false;
-        let id = (player.identity || "").toLowerCase();
-        let dbus = (player.dbusName || "").toLowerCase();
-        let domain = detectedInfo?.domain || "";
-        return domain === "spotify.com" || id.includes("spotify") || dbus.includes("spotify");
+    readonly property color accent: {
+        const swatch = palette.colors.find(c => c.hslSaturation > 0.25);
+        return swatch ? Qt.hsla(swatch.hslHue, 0.72, 0.79, 1) : Colors.primaryFixed;
+    }
+    readonly property real duration: Math.max(0, player?.length ?? 0)
+    readonly property real elapsed: seek.pressed ? seek.value : Math.max(0, player?.position ?? 0)
+
+    function time(seconds: real): string {
+        const n = Math.floor(seconds);
+        return (n >= 3600 ? Math.floor(n / 3600) + ":" : "")
+            + String(Math.floor(n / 60) % 60).padStart(n >= 3600 ? 2 : 1, "0")
+            + ":" + String(n % 60).padStart(2, "0");
     }
 
-    function formatTime(seconds) {
-        const total = Math.floor(seconds || 0);
-        const mins = Math.floor(total / 60);
-        const secs = total % 60;
-        return mins + ":" + (secs < 10 ? "0" : "") + secs;
+    color: Colors.background
+    ColorQuantizer {
+        id: palette
+        source: root.visible && artwork.status === Image.Ready ? artwork.source : ""
+        depth: 2
+        rescaleSize: 24
     }
-
     Timer {
-        running: root.isPlaying && root.visible
-        interval: 500
+        running: root.visible && root.media.isPlaying && root.duration > 0 && !seek.pressed
+        interval: 1000
         repeat: true
-        onTriggered: {
-            player?.positionChanged();
+        onTriggered: root.player?.positionChanged()
+    }
+    WheelHandler {
+        enabled: !root.chooser
+        target: null
+        onWheel: event => {
+            if (event.angleDelta.y) Audio.setVolume(Audio.volume + Math.sign(event.angleDelta.y) * 0.03);
+            event.accepted = true;
         }
     }
 
-    signal openMenu()
-
-    onVisibleChanged: {
-        if (visible && (!root.hasValidTrack || !root.isPlaying)) {
-            Qt.callLater(() => root.openMenu());
-        }
+    component LabelText: Text {
+        color: Colors.overBackground
+        font.family: Config.theme.font
+        font.pixelSize: Styling.fontSize(-1)
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        maximumLineCount: 1
+    }
+    component PlayerAction: NotchAction {
+        ink: Colors.overBackground
+        Layout.fillWidth: true
+        Layout.preferredWidth: 44
+        Layout.preferredHeight: 44
     }
 
-    // blurred artwork gradient background
-    Item {
-        anchors.fill: parent
-        z: -1
-        clip: true
-
+    ClippingRectangle {
+        id: cover
+        visible: !root.chooser
+        x: 13
+        y: 13
+        width: Math.min(66, root.height - 104)
+        height: width
+        radius: Styling.radius(0)
+        color: Qt.alpha(root.accent, 0.14)
         Image {
-            id: bgArtwork
+            id: artwork
             anchors.fill: parent
-            source: root.mediaArtUrl
+            source: root.media.mediaArtUrl
+            sourceSize: Qt.size(256, 256)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            visible: false
         }
-
-        MultiEffect {
-            anchors.fill: parent
-            source: bgArtwork
-            blurEnabled: true
-            blurMax: 64
-            blur: 1.0
-            opacity: root.hasArtwork ? 0.48 : 0.0
-
-            Behavior on opacity {
-                enabled: Config.animDuration > 0
-                NumberAnimation { duration: 300 }
-            }
-        }
-
-        // subtle dark gradient overlay
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: root.hasArtwork ? Qt.rgba(0.06, 0.08, 0.15, 0.58) : Qt.rgba(0.08, 0.10, 0.16, 0.95) }
-                GradientStop { position: 0.45; color: root.hasArtwork ? Qt.rgba(0.03, 0.04, 0.07, 0.78) : Qt.rgba(0.05, 0.06, 0.10, 0.98) }
-                GradientStop { position: 1.0; color: root.hasArtwork ? Qt.rgba(0.01, 0.02, 0.04, 0.92) : Qt.rgba(0.03, 0.04, 0.06, 1.0) }
-            }
-        }
-
-        // subtle top gloss reflection
-        Rectangle {
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: 1
-            color: Qt.rgba(1, 1, 1, 0.14)
-        }
-    }
-
-    // active player view
-    RowLayout {
-        anchors.fill: parent
-        spacing: 18
-        visible: root.hasValidTrack
-
-        // squircle album art with badge
-        Item {
-            Layout.preferredWidth: 144
-            Layout.preferredHeight: 144
-            Layout.alignment: Qt.AlignVCenter
-
-            // soft artwork ambient glow behind album art
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: -4
-                radius: 22
-                color: root.isYouTube ? "#ff0000" : (root.isSpotify ? "#1db954" : Colors.primary)
-                opacity: 0.18
-                z: -1
-            }
-
-            Rectangle {
-                id: artContainer
-                anchors.fill: parent
-                radius: 18
-                color: "#181b26"
-                clip: true
-
-                Image {
-                    id: albumArt
-                    anchors.fill: parent
-                    source: root.mediaArtUrl
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    visible: root.hasArtwork
-                }
-
-                // fallback when no artwork
-                Rectangle {
-                    anchors.fill: parent
-                    color: Qt.rgba(0.2, 0.25, 0.35, 0.4)
-                    visible: !root.hasArtwork
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: Icons.player
-                        font.family: Icons.font
-                        font.pixelSize: 42
-                        color: Qt.rgba(1, 1, 1, 0.4)
-                    }
-                }
-
-                // subtle inner gloss border
-                Rectangle {
-                    anchors.fill: parent
-                    radius: parent.radius
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.12)
-                }
-            }
-
-            // app/service logo overlay at bottom right
-            Rectangle {
-                id: logoBadge
-                width: root.isYouTube ? 30 : 26
-                height: root.isYouTube ? 22 : 26
-                radius: root.isYouTube ? 6 : 13
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.rightMargin: -5
-                anchors.bottomMargin: -5
-                color: root.isYouTube ? "#FF0000" : (root.isSpotify ? "#1DB954" : "#1a1e28")
-                border.width: 1.5
-                border.color: "#0a0c10"
-                clip: true
-
-                // YouTube play triangle
-                Canvas {
-                    id: ytCanvas
-                    visible: root.isYouTube
-                    anchors.centerIn: parent
-                    width: 12
-                    height: 12
-                    antialiasing: true
-                    onPaint: {
-                        var ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        ctx.fillStyle = "#ffffff";
-                        ctx.beginPath();
-                        ctx.moveTo(3, 2);
-                        ctx.lineTo(10, 6);
-                        ctx.lineTo(3, 10);
-                        ctx.closePath();
-                        ctx.fill();
-                    }
-                    Component.onCompleted: requestPaint()
-                    Connections {
-                        target: root
-                        function onIsYouTubeChanged() { ytCanvas.requestPaint(); }
-                    }
-                }
-
-                Text {
-                    visible: !root.isYouTube
-                    anchors.centerIn: parent
-                    text: root.isSpotify ? Icons.spotify : Icons.player
-                    font.family: Icons.font
-                    font.pixelSize: 13
-                    color: "#ffffff"
-                    textFormat: Text.RichText
-                }
-            }
-        }
-
-        // track metadata & controls
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: 6
-
-            Item { Layout.fillHeight: true } // Top spacer
-
-            // title & menu button row
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: (root.detectedInfo.title && root.detectedInfo.title !== "Unknown Track" && root.detectedInfo.title !== "") ? root.detectedInfo.title : (root.player?.trackTitle || "Unknown Title")
-                        font.family: Styling.defaultFont
-                        font.pixelSize: 18
-                        font.bold: true
-                        color: "#ffffff"
-                        elide: Text.ElideRight
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: (root.detectedInfo.artist && root.detectedInfo.artist !== "Unknown Artist" && root.detectedInfo.artist !== "") ? root.detectedInfo.artist : (root.player?.trackArtist || "Unknown Artist")
-                        font.family: Styling.defaultFont
-                        font.pixelSize: 13
-                        color: Qt.rgba(1, 1, 1, 0.55)
-                        elide: Text.ElideRight
-                    }
-                }
-
-                // 2x2 grid menu button matching mockup
-                Item {
-                    id: menuGridBtn
-                    Layout.preferredWidth: 32
-                    Layout.preferredHeight: 32
-                    Layout.alignment: Qt.AlignTop
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: 8
-                        color: menuGridHover.hovered ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                    }
-
-                    Grid {
-                        anchors.centerIn: parent
-                        columns: 2
-                        spacing: 3
-
-                        Repeater {
-                            model: 4
-                            Rectangle {
-                                width: 7
-                                height: 7
-                                radius: 2.2
-                                color: "transparent"
-                                border.width: 1.6
-                                border.color: menuGridHover.hovered ? "#ffffff" : Qt.rgba(1, 1, 1, 0.75)
-                                Behavior on border.color { ColorAnimation { duration: 120 } }
-                            }
-                        }
-                    }
-
-                    HoverHandler { id: menuGridHover }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.openMenu()
-                    }
-                }
-            }
-
-            // player timeline matching hover state
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-
-                PositionSlider {
-                    id: positionSlider
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 14
-                    player: root.player
-                    hasArtwork: root.hasArtwork
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Text {
-                        text: root.formatTime(root.position)
-                        font.family: Styling.defaultFont
-                        font.pixelSize: 11
-                        color: Qt.rgba(1, 1, 1, 0.45)
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Text {
-                        text: root.formatTime(root.length)
-                        font.family: Styling.defaultFont
-                        font.pixelSize: 11
-                        color: Qt.rgba(1, 1, 1, 0.45)
-                    }
-                }
-            }
-
-
-            // transport controls row
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 24
-
-                // previous button
-                Item {
-                    width: 32
-                    height: 32
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: Icons.previous
-                        font.family: Icons.font
-                        font.pixelSize: 18
-                        color: prevHover.hovered ? "#ffffff" : Qt.rgba(1, 1, 1, 0.7)
-                    }
-
-                    HoverHandler { id: prevHover }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.player?.previous()
-                    }
-                }
-
-                // play / pause button (prominent circular pill)
-                Rectangle {
-                    width: 44
-                    height: 44
-                    radius: 22
-                    color: playBtnHover.hovered ? "#e0e7ff" : "#ffffff"
-                    scale: playBtnArea.pressed ? 0.92 : 1.0
-
-                    Behavior on scale { NumberAnimation { duration: 120 } }
-                    Behavior on color { ColorAnimation { duration: 150 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.isPlaying ? Icons.pause : Icons.play
-                        font.family: Icons.font
-                        font.pixelSize: 20
-                        color: "#0a0c10"
-                    }
-
-                    HoverHandler { id: playBtnHover }
-                    MouseArea {
-                        id: playBtnArea
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.player?.togglePlaying()
-                    }
-                }
-
-                // next button
-                Item {
-                    width: 32
-                    height: 32
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: Icons.next
-                        font.family: Icons.font
-                        font.pixelSize: 18
-                        color: nextHover.hovered ? "#ffffff" : Qt.rgba(1, 1, 1, 0.7)
-                    }
-
-                    HoverHandler { id: nextHover }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.player?.next()
-                    }
-                }
-            }
-
-            Item { Layout.fillHeight: true } // Bottom spacer
-        }
-    }
-
-    // fallback when no media is playing (Apple Ambient card)
-    Rectangle {
-        anchors.fill: parent
-        radius: 20
-        color: Qt.rgba(1, 1, 1, 0.04)
-        border.width: 1
-        border.color: Qt.rgba(1, 1, 1, 0.06)
-        visible: !root.hasValidTrack
-
-        ColumnLayout {
+        Text {
             anchors.centerIn: parent
-            spacing: 12
+            visible: artwork.status !== Image.Ready
+            text: Icons.headphones
+            color: root.accent
+            font.family: Icons.font
+            font.pixelSize: 36
+        }
+    }
 
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                width: 52
-                height: 52
-                radius: 26
-                color: Qt.rgba(1, 1, 1, 0.08)
+    NotchWave {
+        id: wave
+        visible: cover.visible
+        anchors.right: parent.right
+        anchors.rightMargin: 16
+        anchors.verticalCenter: cover.verticalCenter
+        playing: root.media.isPlaying
+        accent: root.accent
+        endColor: Colors.blue
+    }
 
-                Text {
-                    anchors.centerIn: parent
-                    text: Icons.player
-                    font.family: Icons.font
-                    font.pixelSize: 24
-                    color: Qt.rgba(1, 1, 1, 0.45)
+    Column {
+        visible: cover.visible
+        anchors.left: cover.right
+        anchors.leftMargin: 13
+        anchors.right: wave.left
+        anchors.rightMargin: 10
+        anchors.verticalCenter: cover.verticalCenter
+        spacing: 1
+
+        LabelText {
+            width: parent.width
+            text: root.media.detectedInfo.title
+            font.pixelSize: Styling.fontSize(4)
+            font.weight: Font.Bold
+        }
+        LabelText {
+            width: parent.width
+            text: root.artist || root.sourceName
+            font.pixelSize: Styling.fontSize(3)
+            color: Qt.alpha(Colors.overBackground, 0.72)
+        }
+    }
+
+    RowLayout {
+        visible: cover.visible
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 66
+        height: 22
+        spacing: 9
+        LabelText {
+            color: Qt.alpha(Colors.overBackground, 0.8)
+            text: root.time(root.elapsed)
+            font.features: ({"tnum": 1})
+        }
+        Slider {
+            id: seek
+            readonly property real preview: pressed ? visualPosition
+                : Math.max(0, Math.min(1, seekHover.point.position.x / Math.max(1, width)))
+            HoverHandler {
+                id: seekHover
+                enabled: seek.enabled
+                cursorShape: seek.pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+            }
+            Accessible.name: "Playback position"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 22
+            enabled: root.duration > 0 && !!root.player?.canSeek
+            hoverEnabled: true
+            padding: 0
+            to: root.duration || 1
+            value: root.player?.position ?? 0
+            onPressedChanged: {
+                if (!pressed && enabled && root.player?.canSeek) root.player.position = value;
+            }
+            onMoved: if (!pressed && root.player?.canSeek) root.player.position = value
+            background: Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: seek.availableWidth
+                height: seek.hovered || seek.pressed ? 15 : 12
+                Behavior on height { NumberAnimation { duration: Config.animDuration / 3 } }
+                radius: height / 2
+                color: Qt.alpha(Colors.overBackground, 0.13)
+                Rectangle {
+                    width: parent.width * seek.visualPosition
+                    height: parent.height
+                    radius: parent.radius
+                    color: seek.pressed ? root.accent
+                        : Qt.alpha(Colors.overBackground, seek.hovered ? 0.88 : 0.58)
+                    Behavior on color { ColorAnimation { duration: Config.animDuration / 3 } }
+                }
+                Rectangle {
+                    x: seek.preview * (parent.width - width)
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 4
+                    height: parent.height
+                    radius: width / 2
+                    color: Colors.overBackground
+                    opacity: seek.enabled && (seekHover.hovered || seek.pressed) ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Config.animDuration / 4 } }
                 }
             }
+            handle: Item {}
+            LabelText {
+                visible: seek.enabled && (seekHover.hovered || seek.pressed)
+                anchors.top: parent.bottom
+                x: Math.max(0, Math.min(seek.width - width, seek.width * seek.preview - width / 2))
+                text: root.time(root.duration * (seek.mirrored ? 1 - seek.preview : seek.preview))
+                font.features: ({"tnum": 1})
+                font.weight: Font.DemiBold
+            }
+        }
+        LabelText {
+            color: Qt.alpha(Colors.overBackground, 0.8)
+            text: root.duration > 0 ? "−" + root.time(Math.max(0, root.duration - root.elapsed)) : "LIVE"
+            font.features: ({"tnum": 1})
+        }
+    }
+    ListView {
+        id: options
+        visible: root.chooser !== ""
+        anchors.fill: parent
+        anchors.margins: 10
+        anchors.bottomMargin: 62
+        clip: true
+        readonly property bool outputs: root.chooser === "outputs"
+        model: !visible ? null : outputs ? Audio.outputDevices : MprisController.filteredPlayers
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        delegate: ItemDelegate {
+            id: option
+            hoverEnabled: true
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            required property var modelData
+            width: ListView.view.width
+            height: 36
+            highlighted: modelData === (options.outputs ? Audio.sink : root.player)
+            text: options.outputs ? Audio.friendlyDeviceName(modelData)
+                : [modelData.identity, modelData.trackTitle].filter(Boolean).join(" · ")
+            contentItem: LabelText {
+                text: option.text
+                verticalAlignment: Text.AlignVCenter
+                color: option.highlighted ? root.accent : Colors.overBackground
+            }
+            background: Rectangle {
+                radius: height / 2
+                color: Qt.alpha(Colors.overBackground, option.down ? 0.24
+                    : option.hovered ? 0.16 : option.highlighted ? 0.09 : 0)
+                Behavior on color { ColorAnimation { duration: Config.animDuration / 3 } }
+            }
+            onClicked: {
+                if (options.outputs) Audio.setDefaultSink(modelData);
+                else MprisController.setActivePlayer(modelData);
+                root.chooser = "";
+            }
+        }
+    }
 
-            ColumnLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 2
-
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: "No Media Playing"
-                    font.family: Styling.defaultFont
-                    font.pixelSize: 15
-                    font.weight: Font.DemiBold
-                    color: "#ffffff"
-                }
-
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: "Play a song in Spotify, YouTube or your browser"
-                    font.family: Styling.defaultFont
-                    font.pixelSize: 12
-                    color: Qt.rgba(1, 1, 1, 0.45)
-                }
+    RowLayout {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 10
+        spacing: 0
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        PlayerAction {
+            glyph: Icons.bulletedList
+            iconSize: 26
+            ink: Qt.alpha(Colors.overBackground, 0.7)
+            hint: "Media players"
+            active: root.chooser === "players"
+            onClicked: root.chooser = active ? "" : "players"
+        }
+        PlayerAction {
+            filledIcon: true
+            iconSize: 40
+            glyph: Icons.rewind
+            hint: root.player?.canGoPrevious ? "Previous" : "Back 10 seconds"
+            enabled: !!root.player?.canGoPrevious || !!root.player?.canSeek
+            onClicked: {
+                if (root.player.canGoPrevious) root.player.previous();
+                else root.player.position = Math.max(0, root.elapsed - 10);
+            }
+        }
+        PlayerAction {
+            filledIcon: true
+            iconSize: 44
+            glyph: root.media.isPlaying ? Icons.pause : Icons.play
+            hint: root.media.isPlaying ? "Pause" : "Play"
+            enabled: root.player?.canTogglePlaying ?? false
+            onClicked: root.player.togglePlaying()
+        }
+        PlayerAction {
+            filledIcon: true
+            iconSize: 40
+            glyph: Icons.forward
+            hint: root.player?.canGoNext ? "Next" : "Forward 10 seconds"
+            enabled: !!root.player?.canGoNext || (!!root.player?.canSeek && root.duration > 0)
+            onClicked: {
+                if (root.player.canGoNext) root.player.next();
+                else root.player.position = Math.min(root.duration, root.elapsed + 10);
+            }
+        }
+        PlayerAction {
+            glyph: Audio.muted ? Icons.speakerSlash : Icons.laptop
+            iconSize: 29
+            ink: Qt.alpha(Colors.overBackground, 0.7)
+            hint: "Audio output · " + Math.round(Audio.volume * 100) + "% · Right-click to mute"
+            active: root.chooser === "outputs"
+            enabled: Audio.outputDevices.length > 0
+            onClicked: root.chooser = active ? "" : "outputs"
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: Audio.toggleMute()
             }
         }
     }

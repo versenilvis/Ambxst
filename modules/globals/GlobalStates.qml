@@ -211,7 +211,7 @@ Singleton {
 
     function getNotchOpen(screenName) {
         let visibilities = Visibilities.getForScreen(screenName);
-        return visibilities.launcher || visibilities.dashboard || visibilities.overview;
+        return visibilities.launcher || visibilities.dashboard || visibilities.shelf || visibilities.pomodoro || visibilities.overview;
     }
 
     function getActiveLauncher() {
@@ -231,7 +231,7 @@ Singleton {
 
     function getActiveNotchOpen() {
         let active = Visibilities.getForActive();
-        return active ? (active.launcher || active.dashboard || active.overview) : false;
+        return active ? (active.launcher || active.dashboard || active.shelf || active.pomodoro || active.overview) : false;
     }
 
     // Legacy properties for backward compatibility - use active screen
@@ -291,9 +291,6 @@ Singleton {
     // Notification Center state toggle
     signal toggleNotifications()
     signal toggleCalendar()
-
-    // Dynamic Island notch event spring bounce
-    signal notchBounce()
 
     // Screenshot Tool state
     property bool screenshotToolVisible: false

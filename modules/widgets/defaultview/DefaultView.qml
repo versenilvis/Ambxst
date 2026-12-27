@@ -5,7 +5,6 @@ import qs.modules.theme
 import qs.modules.services
 import qs.modules.notch
 import qs.modules.components
-import qs.modules.globals
 import qs.config
 
 Item {
@@ -49,8 +48,7 @@ Item {
         enabled: Config.animDuration > 0
         NumberAnimation {
             duration: Config.animDuration
-            easing.type: Easing.OutBack
-            easing.overshoot: 1.2
+            easing.type: Easing.OutQuart
         }
     }
 
@@ -78,7 +76,7 @@ Item {
     Behavior on implicitWidth {
         enabled: Config.animDuration > 0
         NumberAnimation {
-            duration: notchContainer.notificationExpanded ? Config.animDuration * 2.0 : Config.animDuration * 1.3
+            duration: Config.animDuration
             easing.type: Easing.OutQuart
         }
     }
@@ -86,7 +84,7 @@ Item {
     Behavior on implicitHeight {
         enabled: Config.animDuration > 0
         NumberAnimation {
-            duration: notchContainer.notificationExpanded ? Config.animDuration * 2.0 : Config.animDuration * 1.3
+            duration: Config.animDuration
             easing.type: Easing.OutQuart
         }
     }
@@ -123,13 +121,7 @@ Item {
             enabled: !hasActiveNotifications && !notchEvents.active
             cursorShape: Qt.PointingHandCursor
             onClicked: {
-                let isMediaPlaying = notchMedia.hasValidPlayer && (notchMedia.isPlaying || (notchMedia.player?.isPlaying === true));
-                if (isMediaPlaying) {
-                    GlobalStates.dashboardCurrentTab = 0;
-                } else {
-                    GlobalStates.dashboardCurrentTab = 1;
-                }
-                Visibilities.toggleModule("dashboard");
+                Visibilities.toggleModule("shelf");
             }
         }
 
@@ -140,16 +132,6 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width - mainRowMargin
             height: mainRowHeight
-
-            scale: notchBgClickArea.pressed ? 0.88 : 1.0
-            Behavior on scale {
-                enabled: Config.animDuration > 0
-                NumberAnimation {
-                    duration: notchBgClickArea.pressed ? 70 : 260
-                    easing.type: notchBgClickArea.pressed ? Easing.OutQuad : Easing.OutBack
-                    easing.overshoot: 1.6
-                }
-            }
 
             opacity: (hasActiveNotifications || root.isNotchOpen) ? 0 : 1
             visible: !banner.visible && opacity > 0 && !root.isNotchOpen
@@ -171,6 +153,8 @@ Item {
             NotchMediaView {
                 id: notchMedia
                 expandedState: root.expandedState
+                width: root.width
+                height: root.height
                 anchors.centerIn: parent
                 opacity: (!root.codexActive && !notchEvents.active && notchMedia.hasValidPlayer) ? 1 : 0
                 visible: !root.codexActive && opacity > 0 && !root.isNotchOpen
@@ -178,7 +162,7 @@ Item {
                 Behavior on opacity {
                     enabled: Config.animDuration > 0
                     SequentialAnimation {
-                        PauseAnimation { duration: notchEvents.active ? 0 : 170 }
+                        PauseAnimation { duration: notchEvents.active ? 0 : Config.animDuration * 0.35 }
                         NumberAnimation {
                             duration: notchEvents.active ? 80 : Config.animDuration
                             easing.type: Easing.OutQuart
@@ -196,7 +180,7 @@ Item {
                 Behavior on opacity {
                     enabled: Config.animDuration > 0
                     SequentialAnimation {
-                        PauseAnimation { duration: notchEvents.active ? 90 : 0 }
+                        PauseAnimation { duration: notchEvents.active ? Config.animDuration * 0.3 : 0 }
                         NumberAnimation {
                             duration: notchEvents.active ? Config.animDuration : 130
                             easing.type: Easing.OutQuart
@@ -226,8 +210,7 @@ Item {
                 enabled: Config.animDuration > 0
                 NumberAnimation {
                     duration: Config.animDuration
-                    easing.type: Easing.Bezier
-                    easing.bezierCurve: [0.175, 0.885, 0.32, 1.4, 1.0, 1.0]
+                    easing.type: Easing.OutCubic
                 }
             }
 

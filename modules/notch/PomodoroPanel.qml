@@ -17,9 +17,10 @@ Item {
         property bool selected: false
         property bool symbol: false
         hoverEnabled: true
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
         implicitHeight: 36
         implicitWidth: symbol ? height : contentItem.implicitWidth + 32
-        scale: down ? 0.92 : 1
+        scale: down ? 0.94 : hovered ? 1.04 : 1
         Behavior on scale { NumberAnimation { duration: Config.animDuration / 3 } }
         background: Rectangle {
             radius: height / 2
@@ -50,11 +51,7 @@ Item {
                 height: 28
                 text: modelData
                 selected: !Pomodoro.stopwatch && Pomodoro.resting === (index === 1)
-                onClicked: {
-                    Pomodoro.stopwatch = false;
-                    Pomodoro.resting = index === 1;
-                    Pomodoro.minutes = Pomodoro.resting ? 5 : 25;
-                }
+                onClicked: Pomodoro.selectMode(index === 1)
             }
         }
 

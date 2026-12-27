@@ -86,6 +86,7 @@ Button {
                 // App icon
                 Item {
                     id: appIconContainer
+                    transform: DockIconMotion { button: root.isBottom ? root : null }
                     anchors.centerIn: parent
                     width: root.iconSize
                     height: root.iconSize
@@ -202,7 +203,7 @@ Button {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.MiddleButton | Qt.RightButton
-        cursorShape: root.isSeparator ? Qt.ArrowCursor : Qt.PointingHandCursor
+        cursorShape: root.isBottom || root.isSeparator ? Qt.ArrowCursor : Qt.PointingHandCursor
 
         onClicked: mouse => {
             if (root.isSeparator)

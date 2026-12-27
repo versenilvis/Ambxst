@@ -18,7 +18,7 @@ Singleton {
     property string lastFocusedScreen: ""
     property var contextMenu: null
     property bool playerMenuOpen: false
-    readonly property var moduleNames: ["launcher", "dashboard", "overview", "powermenu", "tools", "pomodoro"]
+    readonly property var moduleNames: ["launcher", "dashboard", "overview", "powermenu", "tools", "pomodoro", "shelf"]
 
     function setContextMenu(menu) {
         contextMenu = menu;
@@ -100,6 +100,13 @@ Singleton {
         return notchPanels[screenName] || null;
     }
 
+    property string shelfPage: "focus"
+
+    function openShelf(page: string) {
+        shelfPage = page;
+        setActiveModule("shelf");
+    }
+
     function setActiveModule(moduleName) {
         const focusedMonitor = Hyprland.focusedMonitor;
         if (!focusedMonitor)
@@ -122,6 +129,8 @@ Singleton {
     function toggleModule(moduleName) {
         if (currentActiveModule === moduleName) {
             setActiveModule("");
+        } else if (moduleName === "shelf") {
+            openShelf(MprisController.isPlaying ? "media" : "focus");
         } else {
             setActiveModule(moduleName);
         }
@@ -151,6 +160,7 @@ Singleton {
             property bool powermenu: false
             property bool tools: false
             property bool pomodoro: false
+            property bool shelf: false
         }
     }
 

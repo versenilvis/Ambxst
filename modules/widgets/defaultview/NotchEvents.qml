@@ -3,7 +3,6 @@ import QtQuick.Effects
 import Quickshell.Io
 import qs.modules.theme
 import qs.modules.services
-import qs.modules.globals
 import qs.config
 
 // Event-driven notch content: the notch morphs briefly when something actually
@@ -147,7 +146,6 @@ Item {
     }
 
     function displayEvent(evt) {
-        GlobalStates.notchBounce();
         root.closing = false;
         root.arrived = false;
         root.expanded = false;

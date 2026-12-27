@@ -430,6 +430,7 @@ Scope {
                                 }
 
                                 contentItem: Text {
+                                    transform: DockIconMotion { button: pinButton }
                                     text: Icons.pin
                                     font.family: Icons.font
                                     font.pixelSize: 16
@@ -518,6 +519,7 @@ Scope {
                                 }
 
                                 contentItem: Text {
+                                    transform: DockIconMotion { button: overviewButton }
                                     text: Icons.overview
                                     font.family: Icons.font
                                     font.pixelSize: 18

@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.modules.theme
@@ -42,10 +41,7 @@ PanelWindow {
     property int ratioH: 9
     property var activeWindows: []
 
-    property Process colorPickerProcess: Process {
-        id: colorPickerProcess
-        command: ["bash", "-c", "hyprpicker -a -n 2>/dev/null || true"]
-    }
+    readonly property bool scanMode: currentMode === "text" || currentMode === "qr"
 
     Timer {
         id: countdownTimer
@@ -108,6 +104,13 @@ PanelWindow {
                 active: screenshotPopup.currentMode === "text"
             },
             {
+                name: "qr",
+                icon: Icons.qrCode,
+                text: "QR",
+                tooltip: "Copy QR or barcode content",
+                active: screenshotPopup.currentMode === "qr"
+            },
+            {
                 name: "color",
                 icon: Icons.picker,
                 text: "Color",
@@ -160,8 +163,6 @@ PanelWindow {
     }
 
     function open() {
-        screenshotPopup.currentMode = "region";
-        GlobalStates.screenshotCaptureMode = "region";
         screenshotPopup.state = "loading";
         screenshotPopup.countdownActive = false;
         screenshotPopup.remainingCountdown = 0;
@@ -176,6 +177,7 @@ PanelWindow {
         screenshotPopup.state = "idle";
         screenshotPopup.currentMode = "region";
         GlobalStates.screenshotCaptureMode = "region";
+        Screenshot.captureMode = "normal";
         GlobalStates.screenshotToolVisible = false;
     }
 
@@ -221,7 +223,7 @@ PanelWindow {
 
     function triggerColorPicker() {
         close();
-        colorPickerProcess.running = true;
+        Screenshot.pickColor();
     }
 
     function executeCapture() {
@@ -239,20 +241,14 @@ PanelWindow {
     }
 
     function performCapture() {
-        if (currentMode === "text") {
-            Screenshot.captureMode = "ocr";
-            if (Screenshot.selectionW > 5 && Screenshot.selectionH > 5) {
-                Screenshot.processRegion(Screenshot.selectionX, Screenshot.selectionY, Screenshot.selectionW, Screenshot.selectionH);
-            } else {
-                Screenshot.processMonitorScreen(screenshotPopup.targetScreen.name);
-            }
-            close();
-        } else if (currentMode === "screen") {
+        if (scanMode) Screenshot.captureMode = currentMode === "qr" ? "qr" : "ocr";
+        if (currentMode === "screen") {
             Screenshot.processMonitorScreen(screenshotPopup.targetScreen.name);
             close();
-        } else if (currentMode === "region" || currentMode === "watch" || currentMode === "scrolling") {
+        } else if (scanMode || currentMode === "region" || currentMode === "watch" || currentMode === "scrolling") {
             if (Screenshot.selectionW > 5 && Screenshot.selectionH > 5) {
-                Screenshot.processRegion(Screenshot.selectionX, Screenshot.selectionY, Screenshot.selectionW, Screenshot.selectionH);
+                Screenshot.processRegion(targetScreen, previewImage.sourceSize,
+                    Screenshot.selectionX, Screenshot.selectionY, Screenshot.selectionW, Screenshot.selectionH);
                 close();
             } else {
                 Screenshot.processMonitorScreen(screenshotPopup.targetScreen.name);
@@ -261,7 +257,8 @@ PanelWindow {
         } else if (currentMode === "window" || currentMode === "element") {
             if (screenshotPopup.activeWindows.length > 0) {
                 var win = screenshotPopup.activeWindows[0];
-                Screenshot.processRegion(win.at[0], win.at[1], win.size[0], win.size[1]);
+                Screenshot.processRegion(screenshotPopup.targetScreen, previewImage.sourceSize,
+                    win.at[0], win.at[1], win.size[0], win.size[1]);
                 close();
             } else {
                 Screenshot.processMonitorScreen(screenshotPopup.targetScreen.name);
@@ -340,6 +337,7 @@ PanelWindow {
             
             Image {
                 id: previewImage
+                cache: false
                 fillMode: Image.Stretch
                 anchors.fill: parent
                 visible: screenshotPopup.state === "active"
@@ -383,10 +381,8 @@ PanelWindow {
 
                     TapHandler {
                         onTapped: {
-                            if (screenshotPopup.currentMode === "text") {
-                                Screenshot.captureMode = "ocr";
-                            }
-                            Screenshot.processRegion(modelData.at[0], modelData.at[1], modelData.size[0], modelData.size[1]);
+                            Screenshot.processRegion(screenshotPopup.targetScreen, previewImage.sourceSize,
+                                modelData.at[0], modelData.at[1], modelData.size[0], modelData.size[1]);
                             close();
                         }
                     }
@@ -398,7 +394,7 @@ PanelWindow {
         MouseArea {
             id: regionArea
             anchors.fill: parent
-            enabled: screenshotPopup.state === "active" && (screenshotPopup.currentMode === "region" || screenshotPopup.currentMode === "text" || screenshotPopup.currentMode === "watch" || screenshotPopup.currentMode === "scrolling" || screenshotPopup.currentMode === "screen")
+            enabled: screenshotPopup.state === "active" && (screenshotPopup.currentMode === "region" || screenshotPopup.scanMode || screenshotPopup.currentMode === "watch" || screenshotPopup.currentMode === "scrolling" || screenshotPopup.currentMode === "screen")
             hoverEnabled: true
             cursorShape: screenshotPopup.currentMode === "screen" ? Qt.ArrowCursor : Qt.CrossCursor
 
@@ -467,7 +463,7 @@ PanelWindow {
         // Visual Selection Rectangle
         Rectangle {
             id: selectionRect
-            visible: screenshotPopup.state === "active" && (screenshotPopup.currentMode === "region" || screenshotPopup.currentMode === "text" || screenshotPopup.currentMode === "watch" || screenshotPopup.currentMode === "scrolling") && Screenshot.selectionW > 2
+            visible: screenshotPopup.state === "active" && (screenshotPopup.currentMode === "region" || screenshotPopup.scanMode || screenshotPopup.currentMode === "watch" || screenshotPopup.currentMode === "scrolling") && Screenshot.selectionW > 2
             
             x: Screenshot.selectionX - screenshotPopup.screen.x
             y: Screenshot.selectionY - screenshotPopup.screen.y
@@ -536,6 +532,7 @@ PanelWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottomMargin: 48
             width: modeGrid.width + 24
+            scale: Math.min(1, (parent.width - 16) / width)
             height: modeGrid.height + 16
             radius: Styling.radius(20)
             color: Colors.background

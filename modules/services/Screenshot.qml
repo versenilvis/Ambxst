@@ -4,6 +4,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.modules.globals
+import qs.config
+import "screenshot_geometry.js" as Geometry
 
 QtObject {
     id: root
@@ -15,8 +17,8 @@ QtObject {
     signal lensImageReady(string path)
     signal imageSaved(string path) // New signal for Overlay
 
-    property string tempPathBase: "/tmp/ambxst_freeze"
-    property string cropPath: "/tmp/ambxst_crop.png"
+    readonly property string tempPathBase: Quickshell.env("XDG_RUNTIME_DIR") + "/ambxst_freeze"
+    readonly property string cropPath: Quickshell.env("XDG_RUNTIME_DIR") + "/ambxst_scan.png"
     property string lensPath: "/tmp/image.png"
     
     property string captureMode: "normal"
@@ -153,15 +155,13 @@ QtObject {
     // Process for cropping/saving
     property Process cropProcess: Process {
         id: cropProcess
-        // command set dynamically
+        property string mode: "normal"
         onExited: exitCode => {
             if (exitCode === 0) {
-                if (root.captureMode === "lens") {
+                if (mode === "lens") {
                     root.runLensScript()
-                    root.captureMode = "normal" 
-                } else if (root.captureMode === "ocr") {
-                    root.runOcrScript()
-                    root.captureMode = "normal"
+                } else if (mode === "ocr" || mode === "qr") {
+                    root.scanImage(mode)
                 } else {
                     copyProcess.running = true
                     root.imageSaved(root.finalPath)
@@ -201,23 +201,28 @@ QtObject {
         lensProcess.running = true
     }
 
-    property Process ocrProcess: Process {
-        id: ocrProcess
-        stdout: StdioCollector {}
-        stderr: StdioCollector {}
-        onExited: exitCode => {
-            if (exitCode === 0) {
-                console.log("Screenshot: OCR executed successfully")
-            } else {
-                root.errorOccurred("Failed to run OCR: " + ocrProcess.stderr.text)
-            }
+    property Process scanProcess: Process {
+        onExited: code => {
+            if (code !== 0) root.errorOccurred("Failed to scan selection")
         }
     }
 
-    function runOcrScript() {
-        var scriptPath = Quickshell.shellDir + "/scripts/ocr.sh"
-        ocrProcess.command = [scriptPath, root.finalPath]
-        ocrProcess.running = true
+    function scanImage(mode) {
+        const ocr = Config.system.ocr;
+        const languages = ["eng", "vie", "spa", "lat", "jpn", "chi_sim", "chi_tra", "kor"]
+            .filter(lang => ocr?.[lang] ?? (lang === "eng" || lang === "vie"));
+        scanProcess.command = ["bash", Quickshell.shellDir + "/scripts/ocr.sh",
+            root.finalPath, languages.join("+") || "eng", mode];
+        scanProcess.running = true;
+    }
+
+    property Process picker: Process {
+        command: ["hyprpicker", "--autocopy", "--notify", "--render-inactive"]
+    }
+
+    function pickColor() {
+        // The overlay is destroyed on close; keep the loupe process on the singleton.
+        Qt.callLater(() => picker.running = true);
     }
 
     // Prevent double execution
@@ -304,73 +309,33 @@ QtObject {
                pad(d.getSeconds());
     }
 
-    // Modified processRegion to handle per-monitor cropping
-    // It finds the monitor for the given coords, loads THAT monitor's freeze file, and crops.
-    function processRegion(x, y, w, h) {
-        if (root.captureMode === "lens") {
+    function prepareOutput(folder) {
+        if (cropProcess.running || scanProcess.running) return false;
+        cropProcess.mode = root.captureMode;
+        if (cropProcess.mode === "lens")
             root.finalPath = root.lensPath;
-        } else {
-            if (root.screenshotsAreaDir === "") {
-                root.screenshotsAreaDir = Quickshell.env("HOME") + "/Pictures/Screenshots"
-            }
-            var filename = "Screenshot_" + getTimestamp() + ".png"
-            root.finalPath = root.screenshotsAreaDir + "/" + filename
+        else if (cropProcess.mode === "ocr" || cropProcess.mode === "qr")
+            root.finalPath = root.cropPath;
+        else
+            root.finalPath = (folder || Quickshell.env("HOME") + "/Pictures/Screenshots")
+                + "/Screenshot_" + getTimestamp() + ".png";
+        return true;
+    }
+
+    function processRegion(screen, frame, x, y, w, h) {
+        const geom = Geometry.crop(screen, frame, x, y, w, h);
+        if (!geom) {
+            root.errorOccurred("Selection outside the captured screen");
+            return;
         }
-        
-        // Find monitor for these global logical coordinates
-        var m = null;
-        if (root.monitors.length > 0) {
-            // Check which monitor contains the center of the region?
-            // Or the top-left? Top-left is safer.
-            // Note: monitor.x and monitor.y are logical position
-            // monitor.width is PHYSICAL width. logical width = width / scale
-            m = root.monitors.find(mon => {
-                var logicalW = mon.width / mon.scale;
-                var logicalH = mon.height / mon.scale;
-                return x >= mon.x && x < (mon.x + logicalW) &&
-                       y >= mon.y && y < (mon.y + logicalH);
-            });
-        }
-        
-        if (!m) {
-            console.warn("Screenshot: Could not find monitor for region " + x + "," + y);
-            // Fallback? Try to use first monitor?
-            if (root.monitors.length > 0) m = root.monitors[0];
-            else return; 
-        }
-        
-        // Calculate coordinates relative to that monitor
-        var localX = x - m.x;
-        var localY = y - m.y;
-        
-        // Convert to physical coordinates for cropping the PHYSICAL grim output for THIS monitor
-        // Grim output for a single monitor is just size WxH (physical).
-        var physX = Math.round(localX * m.scale);
-        var physY = Math.round(localY * m.scale);
-        var physW = Math.round(w * m.scale);
-        var physH = Math.round(h * m.scale);
-        
-        console.log(`Screenshot: Cropping on monitor ${m.name} (Scale ${m.scale})`);
-        console.log(`Screenshot: Logical Local: ${localX},${localY} ${w}x${h} -> Physical: ${physX},${physY} ${physW}x${physH}`);
-        
-        var srcPath = root.tempPathBase + "_" + m.name + ".png";
-        
-        // convert input.png -crop WxH+X+Y output.png
-        var geom = `${physW}x${physH}+${physX}+${physY}`;
-        cropProcess.command = ["convert", srcPath, "-crop", geom, root.finalPath];
+        if (!prepareOutput(root.screenshotsAreaDir)) return;
+        const src = root.tempPathBase + "_" + screen.name + ".png";
+        cropProcess.command = ["magick", src, "-crop", geom, "+repage", root.finalPath];
         cropProcess.running = true;
     }
 
     function processFullscreen() {
-        if (root.captureMode === "lens") {
-            root.finalPath = root.lensPath;
-        } else {
-            if (root.screenshotsDir === "") {
-                root.screenshotsDir = Quickshell.env("HOME") + "/Pictures/Screenshots"
-            }
-            var filename = "Screenshot_" + getTimestamp() + ".png"
-            root.finalPath = root.screenshotsDir + "/" + filename
-        }
+        if (!prepareOutput(root.screenshotsDir)) return;
 
         // Fullscreen capture usually means "All Screens" or "Current Screen"?
         // The previous implementation was "All Screens".
@@ -412,16 +377,7 @@ QtObject {
     
     // Overloaded processFullscreen to take a screen name (for "Screen" mode on specific monitor)
     function processMonitorScreen(monitorName) {
-         if (root.captureMode === "lens") {
-            root.finalPath = root.lensPath;
-        } else {
-            if (root.screenshotsDir === "") {
-                root.screenshotsDir = Quickshell.env("HOME") + "/Pictures/Screenshots"
-            }
-            var filename = "Screenshot_" + getTimestamp() + ".png"
-            root.finalPath = root.screenshotsDir + "/" + filename
-        }
-        
+        if (!prepareOutput(root.screenshotsDir)) return;
         var srcPath = root.tempPathBase + "_" + monitorName + ".png";
         cropProcess.command = ["cp", srcPath, root.finalPath];
         cropProcess.running = true;

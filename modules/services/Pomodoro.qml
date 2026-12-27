@@ -24,6 +24,12 @@ Singleton {
     readonly property string label: String(Math.floor(seconds / 60)).padStart(2, "0")
         + ":" + String(seconds % 60).padStart(2, "0")
 
+    function selectMode(isBreak: bool) {
+        stopwatch = false;
+        resting = isBreak;
+        minutes = isBreak ? 5 : 25;
+    }
+
     function start() {
         startedAt = Date.now();
         elapsed = 0;
@@ -52,7 +58,9 @@ Singleton {
             root.elapsed = Math.max(0, Date.now() - root.startedAt);
             if (root.stopwatch || root.elapsed < root.duration) return;
             root.stop();
-            if (Visibilities.currentActiveModule === "pomodoro") Visibilities.setActiveModule("");
+            if (Visibilities.currentActiveModule === "pomodoro"
+                    || (Visibilities.currentActiveModule === "shelf" && Visibilities.shelfPage === "focus"))
+                Visibilities.setActiveModule("");
             LiveActivities.announce({
                 title: root.resting ? "Break complete" : "Focus complete",
                 detail: root.minutes + " min · Pomodoro",

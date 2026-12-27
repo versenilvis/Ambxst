@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Notifications
+import "../notifications" as Notif
 
 Singleton {
     id: root
@@ -137,6 +138,30 @@ Singleton {
         };
     }
 
+    Component {
+        id: imageCache
+        Notif.NotificationImageCache {}
+    }
+
+    function cacheImages(notif) {
+        const fields = ["image", "appIcon"];
+        for (const field of fields) {
+            const url = String(notif[field] || "");
+            if (field === "appIcon" && url === String(notif.image)) continue;
+            if (!url.startsWith("image://") && !url.startsWith("file:///") && !url.startsWith("/")) continue;
+            imageCache.createObject(root, {
+                sourceUrl: url.startsWith("/") ? "file://" + url : url,
+                onCached: png => {
+                    if (!root.list.includes(notif)) return;
+                    for (const key of fields) {
+                        if (String(notif[key]) === url) notif[key] = png;
+                    }
+                    root.saveNotifications();
+                }
+            });
+        }
+    }
+
     function saveNotifications() {
         // Limitar notificaciones almacenadas a 5 por summary para evitar almacenamiento excesivo
         const limitedList = trimStoredNotifications(limitNotificationsPerSummary(root.list));
@@ -267,6 +292,7 @@ Singleton {
             // Usar Qt.callLater para evitar race conditions al actualizar la lista
             Qt.callLater(() => {
                 root.list = trimStoredNotifications([...root.list, newNotifObject]);
+                root.cacheImages(newNotifObject);
                 saveNotifications();
             });
 

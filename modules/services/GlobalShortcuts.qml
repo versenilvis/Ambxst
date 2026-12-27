@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell.Hyprland._GlobalShortcuts
 import qs.modules.globals
 import qs.modules.services
-import qs.config
 import qs.modules.bar.workspaces
 
 import Quickshell.Io
@@ -34,13 +33,13 @@ Item {
         console.log("IPC run command received:", command);
         switch (command) {
             // Dashboard / Command Palette
+            case "notch": Visibilities.toggleModule("shelf"); break;
             case "dashboard":
-            case "notch":
                 Visibilities.toggleModule("dashboard");
                 break;
             case "pomodoro": Visibilities.toggleModule("pomodoro"); break;
             case "dashboard-hydration":
-                GlobalStates.dashboardCurrentTab = 1;
+                GlobalStates.dashboardCurrentTab = 2;
                 Visibilities.setActiveModule("dashboard");
                 break;
             case "dashboard-widgets": toggleCommandPalette(0); break;
@@ -53,7 +52,7 @@ Item {
             case "settings":
                 toggleCommandPalette(3);
                 break;
-            case "dashboard-notes": toggleDashboardWithPrefix(Config.prefix.notes + " "); break;
+            case "dashboard-notes": toggleDashboardTab(3); break;
             
             case "overview":
                 if (Visibilities.currentActiveModule === "overview") {
@@ -180,32 +179,6 @@ Item {
         }
     }
 
-    function toggleDashboardWithPrefix(prefix) {
-        const isActive = Visibilities.currentActiveModule === "dashboard";
-        
-        // Check if dashboard is already open with this prefix
-        if (isActive && GlobalStates.dashboardCurrentTab === 0 && GlobalStates.launcherSearchText === prefix) {
-            // Toggle off - close dashboard
-            Visibilities.setActiveModule("");
-            GlobalStates.clearLauncherState();
-            return;
-        }
-
-        // Always go to widgets tab first
-        GlobalStates.dashboardCurrentTab = 0;
-        
-        if (!isActive) {
-            // Open dashboard first, then set prefix after a brief delay
-            Visibilities.setActiveModule("dashboard");
-            Qt.callLater(() => {
-                GlobalStates.launcherSearchText = prefix;
-            });
-        } else {
-            // Dashboard already open, just set the prefix
-            GlobalStates.launcherSearchText = prefix;
-        }
-    }
-
     function seekActivePlayer(offset) {
         const player = MprisController.activePlayer;
         if (!player || !player.canSeek) {
@@ -305,9 +278,9 @@ Item {
     GlobalShortcut {
         appid: root.appId
         name: "dashboard-notes"
-        description: "Open dashboard notes (via prefix)"
+        description: "Open dashboard notes"
 
-        onPressed: toggleDashboardWithPrefix(Config.prefix.notes + " ")
+        onPressed: toggleDashboardTab(3)
     }
 
     GlobalShortcut {
