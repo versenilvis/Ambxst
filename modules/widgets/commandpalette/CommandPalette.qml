@@ -494,6 +494,7 @@ PanelWindow {
                         RowLayout {
                             id: chipRow
                             anchors.centerIn: parent
+                            anchors.verticalCenterOffset: chipArea.pressed ? 1 : 0
                             spacing: 7
 
                             Text {
@@ -508,12 +509,13 @@ PanelWindow {
                                 text: chip.modelData.name
                                 font.family: Styling.defaultFont
                                 font.pixelSize: Styling.fontSize(-1)
-                                font.weight: chip.active ? Font.Bold : Font.Normal
+                                font.weight: Font.DemiBold
                                 color: chip.active ? Colors.overPrimary : Colors.outline
                             }
                         }
 
                         MouseArea {
+                            id: chipArea
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
                             onClicked: GlobalStates.commandPaletteTab = chip.index
@@ -526,7 +528,7 @@ PanelWindow {
                 }
 
                 Text {
-                    text: "← → switch tab"
+                    text: sharedSearch.text.length ? "Alt + ← → switch tab" : "← → switch tab"
                     font.family: Styling.defaultFont
                     font.pixelSize: Styling.fontSize(-2)
                     color: Colors.outlineVariant

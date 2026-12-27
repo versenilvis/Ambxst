@@ -28,7 +28,7 @@ Item {
     property bool isDragging: false
     property real dragPosition: 0.0
     property real progressRatio: isDragging ? dragPosition : value
-    property string tooltipText: `${Math.round(value * 100)}%`
+    property string tooltipText: `${Math.round(progressRatio * 100)}%`
     property color progressColor: Styling.srItem("overprimary")
     property color backgroundColor: Colors.surfaceBright
     property bool wavy: false
@@ -63,7 +63,7 @@ Item {
 
     property real animatedProgress: progressRatio
     Behavior on animatedProgress {
-        enabled: root.smoothDrag && Config.animDuration > 0
+        enabled: root.smoothDrag && !root.isDragging && Config.animDuration > 0
         NumberAnimation {
             duration: Config.animDuration
             easing.type: Easing.OutQuart
@@ -187,7 +187,8 @@ Item {
 
             StyledToolTip {
                 tooltipText: root.tooltipText
-                visible: root.isDragging && root.tooltip && !root.vertical
+                delay: 0
+                show: root.isDragging && root.tooltip && !root.vertical
                 x: hDragHandle.x + hDragHandle.width / 2 - width / 2
                 y: hDragHandle.y - height - 5
             }
@@ -224,7 +225,7 @@ Item {
                 height: root.isDragging ? 2 : 4
                 width: root.isDragging ? Math.max(20, root.thickness + 12) : Math.max(16, root.thickness + 8)
                 radius: Styling.radius(0)
-                color: iconColor
+                color: Colors.overBackground
                 z: 2
                 Behavior on width {
                     enabled: root.smoothDrag
@@ -288,7 +289,8 @@ Item {
 
             StyledToolTip {
                 tooltipText: root.tooltipText
-                visible: root.isDragging && root.tooltip && root.vertical
+                delay: 0
+                show: root.isDragging && root.tooltip && root.vertical
                 x: vDragHandle.x + vDragHandle.width + 5
                 y: vDragHandle.y + vDragHandle.height / 2 - height / 2
             }
@@ -301,47 +303,56 @@ Item {
         text: root.icon
         font.family: Icons.font
         font.pixelSize: 18
-        color: Colors.overBackground
+        color: root.iconColor
         rotation: root.iconRotation
         scale: root.iconScale
         x: !root.vertical ? (root.iconPos === "start" ? 0 : parent.width - width) : (parent.width - width) / 2
         y: root.vertical ? (root.iconPos === "start" ? 0 : parent.height - height) : (parent.height - height) / 2
+        z: 4
         MouseArea {
+            id: iconArea
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: root.iconClickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+            cursorShape: Qt.PointingHandCursor
             enabled: root.iconClickable
-            z: 4
-            onEntered: {
-                if (root.iconClickable) {
-                    iconColor = Styling.srItem("overprimary");
-                    root.iconHovered(true);
-                }
-            }
-            onExited: {
-                if (root.iconClickable) {
-                    iconColor = Colors.overBackground;
-                    root.iconHovered(false);
-                }
-            }
-            onClicked: {
-                if (root.iconClickable) {
-                    root.iconClicked();
-                }
-            }
+            onContainsMouseChanged: root.iconHovered(containsMouse)
+            onClicked: root.iconClicked()
         }
+    }
+
+    // Show the prospective position without changing the actual value.
+    Rectangle {
+        visible: mouseArea.containsMouse && !root.isDragging && !mouseArea.overIcon
+            && mouseArea.layoutSize > 0
+        readonly property real position: mouseArea.layoutStart + mouseArea.layoutSize
+            * (root.vertical ? 1 - mouseArea.preview : mouseArea.preview)
+        width: root.vertical ? root.thickness + 6 : 2
+        height: root.vertical ? 2 : root.thickness + 6
+        x: (root.vertical ? root.width / 2 : position) - width / 2
+        y: (root.vertical ? position : root.height / 2) - height / 2
+        radius: 1
+        color: Colors.overBackground
+        z: 2
     }
 
     MouseArea {
         id: mouseArea
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
+        enabled: root.sliderVisible
+        hoverEnabled: true
+        cursorShape: root.isDragging ? Qt.ClosedHandCursor : overIcon ? Qt.ArrowCursor
+            : root.vertical ? Qt.SizeVerCursor : Qt.SizeHorCursor
         z: 3
         preventStealing: true
         propagateComposedEvents: false
-        property var activeLayout: !root.vertical ? horizontalLayout : verticalLayout
-        property real layoutStart: !root.vertical ? activeLayout.x : activeLayout.y
-        property real layoutSize: !root.vertical ? activeLayout.width : activeLayout.height
+        readonly property Item activeLayout: root.vertical ? verticalLayout : horizontalLayout
+        readonly property real layoutStart: root.vertical ? activeLayout.y : activeLayout.x
+        readonly property real layoutSize: root.vertical ? activeLayout.height : activeLayout.width
+        readonly property bool overIcon: isInIconArea(mouseX, mouseY)
+        readonly property real preview: {
+            const pos = calculatePosition(mouseX, mouseY);
+            return root.snapMode === "none" ? pos : root.applyStep(pos);
+        }
 
         function isInIconArea(mouseX, mouseY) {
             if (iconText.visible) {
@@ -357,7 +368,7 @@ Item {
         function calculatePosition(mouseX, mouseY) {
             const mousePos = !root.vertical ? mouseX : mouseY;
             const relativePos = mousePos - layoutStart;
-            let ratio = Math.max(0, Math.min(1, relativePos / layoutSize));
+            let ratio = Math.max(0, Math.min(1, relativePos / Math.max(1, layoutSize)));
             if (root.vertical) {
                 ratio = 1 - ratio; // Invert for vertical
             }
@@ -365,7 +376,7 @@ Item {
         }
 
         onPressed: mouse => {
-            if (isInIconArea(mouse.x, mouse.y)) {
+            if (layoutSize <= 0 || isInIconArea(mouse.x, mouse.y)) {
                 mouse.accepted = false;
                 return;
             }

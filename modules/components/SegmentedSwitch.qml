@@ -80,6 +80,9 @@ StyledRect {
                     focusPolicy: Qt.NoFocus
                     hoverEnabled: true
                     flat: true
+                    Accessible.name: typeof modelData === "string" ? modelData
+                        : modelData.label || modelData.tooltip || ""
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                     background: Rectangle {
                         color: "transparent"
@@ -88,6 +91,7 @@ StyledRect {
                     contentItem: RowLayout {
                         id: contentRow
                         anchors.centerIn: parent
+                        anchors.verticalCenterOffset: optionButton.down ? 1 : 0
                         spacing: 8
 
                         // Image Icon
@@ -128,7 +132,7 @@ StyledRect {
                             color: root.currentIndex === optionButton.index ? Styling.srItem("overprimary") : Colors.overBackground
                             font.family: Config.theme.font
                             font.pixelSize: 14
-                            font.weight: root.currentIndex === optionButton.index ? Font.DemiBold : Font.Normal
+                            font.weight: Font.DemiBold
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
 

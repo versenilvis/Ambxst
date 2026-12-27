@@ -99,7 +99,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
   `Styling.radius`, `Styling.fontSize`, `Config.theme.font` and `Colors`.
 - Give each icon button an accessible name, hover feedback and a visible keyboard focus state.
   Keep disabled controls legible. Handle absent artwork, metadata and media capabilities.
-- Keep the Codex logo and single-color waveform fixed around the centered English status.
+- Keep the Codex logo on the left and center the English status. Reserve waveforms for media.
   Sweep light only across the gray glyphs. Never display prompts, shell commands or replies.
 - Use `ActivityBubble` for side activities. Show real progress when available. For unknown
   download totals, sweep a highlight on the track until a measured fraction arrives.

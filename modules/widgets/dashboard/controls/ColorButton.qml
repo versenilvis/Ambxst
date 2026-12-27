@@ -83,8 +83,15 @@ StyledRect {
         }
     }
 
+    StyledToolTip {
+        show: pickerArea.containsMouse && !pickerArea.pressed
+        tooltipText: Config.resolveColor(root.currentColor).toString().toUpperCase()
+    }
+
     MouseArea {
+        id: pickerArea
         anchors.fill: parent
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: {
             root.openColorPicker(root.colorNames, root.currentColor, root.dialogTitle);

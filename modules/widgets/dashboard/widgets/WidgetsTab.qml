@@ -539,7 +539,6 @@ Rectangle {
                     }
 
                     onDownPressed: {
-                        resultsList.enableHighlightAnimation = true;
                         resultsList.enableScrollAnimation = true;
                         if (appLauncher.expandedItemIndex >= 0) {
                             if (appLauncher.selectedOptionIndex < 2) {
@@ -560,7 +559,6 @@ Rectangle {
                     }
 
                     onUpPressed: {
-                        resultsList.enableHighlightAnimation = true;
                         resultsList.enableScrollAnimation = true;
                         if (appLauncher.expandedItemIndex >= 0) {
                             if (appLauncher.selectedOptionIndex > 0) {
@@ -579,7 +577,6 @@ Rectangle {
                     }
 
                     onPageDownPressed: {
-                        resultsList.enableHighlightAnimation = true;
                         resultsList.enableScrollAnimation = true;
                         if (resultsList.count > 0) {
                             let visibleItems = Math.floor(resultsList.height / 48);
@@ -594,7 +591,6 @@ Rectangle {
                     }
 
                     onPageUpPressed: {
-                        resultsList.enableHighlightAnimation = true;
                         resultsList.enableScrollAnimation = true;
                         if (resultsList.count > 0) {
                             let visibleItems = Math.floor(resultsList.height / 48);
@@ -695,6 +691,15 @@ Rectangle {
 
                         property bool isExpanded: index === appLauncher.expandedItemIndex
 
+                        function toggleOptions() {
+                            GlobalStates.launcherSelectedIndex = index;
+                            appLauncher.selectedIndex = index;
+                            resultsList.currentIndex = index;
+                            appLauncher.expandedItemIndex = isExpanded ? -1 : index;
+                            appLauncher.selectedOptionIndex = 0;
+                            appLauncher.keyboardNavigation = false;
+                        }
+
                         width: resultsList.width
                         height: {
                             let baseHeight = 48;
@@ -721,6 +726,7 @@ Rectangle {
                             anchors.top: parent.top
                             height: isExpanded ? 48 : parent.height
                             hoverEnabled: !resultsList.isScrolling
+                            cursorShape: isExpanded ? Qt.ArrowCursor : Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
                             onEntered: {
@@ -754,21 +760,7 @@ Rectangle {
                                         GlobalStates.commandPaletteVisible = false;
                                     }
                                 } else if (mouse.button === Qt.RightButton) {
-                                    if (appLauncher.expandedItemIndex === index) {
-                                        appLauncher.expandedItemIndex = -1;
-                                        appLauncher.selectedOptionIndex = 0;
-                                        appLauncher.keyboardNavigation = false;
-                                        GlobalStates.launcherSelectedIndex = index;
-                                        appLauncher.selectedIndex = index;
-                                        resultsList.currentIndex = index;
-                                    } else {
-                                        appLauncher.expandedItemIndex = index;
-                                        GlobalStates.launcherSelectedIndex = index;
-                                        appLauncher.selectedIndex = index;
-                                        resultsList.currentIndex = index;
-                                        appLauncher.selectedOptionIndex = 0;
-                                        appLauncher.keyboardNavigation = false;
-                                    }
+                                    toggleOptions();
                                 }
                             }
                         }
@@ -881,6 +873,37 @@ Rectangle {
                                             duration: Math.min(100, Math.round(Config.animDuration / 2.5))
                                             easing.type: Easing.OutCubic
                                         }
+                                    }
+                                }
+                            }
+
+                            // Keep the text column stable as selection moves between rows.
+                            Item {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+
+                                Button {
+                                    id: moreButton
+                                    anchors.fill: parent
+                                    visible: appLauncher.selectedIndex === index
+                                    focusPolicy: Qt.NoFocus
+                                    hoverEnabled: true
+                                    Accessible.name: isExpanded ? "Close actions" : "Show actions"
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    onClicked: toggleOptions()
+                                    background: Item {}
+                                    StyledToolTip {
+                                        show: moreButton.hovered && !moreButton.down
+                                        tooltipText: moreButton.Accessible.name
+                                    }
+                                    contentItem: Text {
+                                        text: isExpanded ? Icons.caretUp : Icons.dotsThree
+                                        topPadding: moreButton.down ? 2 : 0
+                                        font.family: Icons.font
+                                        font.pixelSize: 20
+                                        color: Styling.srItem(isExpanded ? "pane" : "primary")
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
                                     }
                                 }
                             }

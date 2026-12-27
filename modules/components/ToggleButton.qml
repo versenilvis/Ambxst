@@ -20,6 +20,9 @@ Button {
 
     implicitWidth: 36
     implicitHeight: 36
+    Accessible.name: tooltipText
+    hoverEnabled: true
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     // Check if buttonIcon is a single character (icon font) or a file path
     readonly property bool isIconPath: buttonIcon.length > 1
@@ -80,7 +83,9 @@ Button {
 
     onClicked: root.onToggle()
 
-    ToolTip.visible: false
-    ToolTip.text: root.tooltipText
-    ToolTip.delay: 1000
+    StyledToolTip {
+        show: root.hovered && !root.down
+        tooltipText: root.tooltipText
+        delay: 650
+    }
 }

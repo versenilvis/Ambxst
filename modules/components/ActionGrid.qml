@@ -251,6 +251,11 @@ FocusScope {
                         visible: !delegateWrapper.isSeparator
                         enabled: !delegateWrapper.isSeparator && (modelData.enabled !== undefined ? modelData.enabled : true)
                         opacity: enabled ? 1.0 : 0.5
+                        hoverEnabled: true
+                        HoverHandler {
+                            enabled: actionButton.enabled
+                            cursorShape: Qt.PointingHandCursor
+                        }
 
                         Process {
                             id: commandProcess
@@ -393,7 +398,7 @@ FocusScope {
                         }
 
                         StyledToolTip {
-                            visible: parent.hovered
+                            show: actionButton.enabled && actionButton.hovered && !actionButton.down
                             tooltipText: modelData.tooltip || ""
                             delay: 500
                         }

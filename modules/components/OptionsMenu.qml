@@ -173,7 +173,11 @@ Menu {
             text: itemData.text || ""
             width: root.menuWidth
             height: isSeparatorItem ? 10 : root.itemHeight // 2px separador + 4px margen arriba + 4px margen abajo
-            enabled: !isSeparatorItem
+            enabled: !isSeparatorItem && itemData.enabled !== false
+            HoverHandler {
+                enabled: menuItem.enabled
+                cursorShape: Qt.PointingHandCursor
+            }
 
             // Fondo - diferente para separadores
             background: Rectangle {

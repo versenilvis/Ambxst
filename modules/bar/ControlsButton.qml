@@ -126,8 +126,8 @@ Item {
                 Layout.preferredHeight: 36
                 Layout.rightMargin: 8
 
-                svgSource: Qt.resolvedUrl("../../assets/icons/streamline/mic.svg")
-                opacity: Audio.micMuted ? 0.55 : 1.0
+                svgSource: Audio.micMuted ? "" : Qt.resolvedUrl("../../assets/icons/streamline/mic.svg")
+                icon: Icons.micSlash
                 sliderValue: Audio.micVolume
                 progressColor: Audio.micMuted ? Colors.outline : Styling.srItem("overprimary")
                 wavy: true

@@ -155,7 +155,7 @@ Item {
                 }
             }
 
-            onIconClicked: {}
+            onIconClicked: root.isExpanded = false
 
             property real monitorBrightness: root.currentMonitor?.brightness ?? 0.0
             onMonitorBrightnessChanged: {

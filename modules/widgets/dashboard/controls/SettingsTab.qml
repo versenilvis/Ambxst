@@ -300,7 +300,9 @@ Rectangle {
                                 flat: true
                                 hoverEnabled: true
 
-                                property bool isActive: index === root.selectedIndex
+                                readonly property bool isActive: index === root.selectedIndex
+                                Accessible.name: modelData.label
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                                 background: Rectangle {
                                     color: "transparent"

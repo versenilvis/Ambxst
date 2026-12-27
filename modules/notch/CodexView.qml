@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Effects
 import qs.modules.components
 import qs.modules.services
 import qs.modules.theme
@@ -48,7 +47,8 @@ Item {
         }
     }
 
-    component StatusLabel: Text {
+    Text {
+        id: status
         anchors.centerIn: parent
         width: Math.min(implicitWidth, Math.max(0, root.width - 2 * root.sideWidth))
         horizontalAlignment: Text.AlignHCenter
@@ -58,56 +58,21 @@ Item {
         font.family: Config.theme.font
         font.pixelSize: Styling.fontSize(0)
         font.weight: Font.DemiBold
-    }
-
-    StatusLabel {
-        id: status
-        color: Qt.alpha(Colors.overBackground, 0.59)
-    }
-
-    // Mask the highlight, preserving the glyph edges on the base label.
-    StatusLabel {
-        id: shine
-        color: Colors.overBackground
-        visible: Config.animDuration > 0
-        layer.enabled: visible
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: bandMask
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1
-        }
-    }
-
-    Item {
-        id: bandMask
-        anchors.fill: status
-        visible: false
-        layer.enabled: shine.visible
-
-        // Move a vertical band across the text with a soft edge on each side.
-        Rectangle {
-            id: band
-            width: parent.width * 0.4
-            height: parent.height
-            NumberAnimation on x {
-                running: shine.visible
-                loops: Animation.Infinite
-                from: -band.width - 1
-                to: bandMask.width + 1
+        color: layer.enabled ? Colors.overBackground : Qt.alpha(Colors.overBackground, 0.59)
+        layer.enabled: root.visible && Config.animDuration > 0
+        layer.effect: ShaderEffect {
+            id: shine
+            property real phase: 0
+            fragmentShader: "codex_shine.frag.qsb"
+            UniformAnimator {
+                target: shine
+                uniform: "phase"
+                from: 0
+                to: 1
                 duration: 2000
-                easing.type: Easing.InOutSine
-            }
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0; color: "transparent" }
-                GradientStop { position: 0.08; color: "#1affffff" }
-                GradientStop { position: 0.24; color: "#a5ffffff" }
-                GradientStop { position: 0.40; color: "white" }
-                GradientStop { position: 0.60; color: "white" }
-                GradientStop { position: 0.76; color: "#a5ffffff" }
-                GradientStop { position: 0.92; color: "#1affffff" }
-                GradientStop { position: 1; color: "transparent" }
+                loops: Animation.Infinite
+                running: status.layer.enabled
+                easing.type: Easing.Linear
             }
         }
     }
@@ -116,12 +81,5 @@ Item {
     StyledToolTip {
         show: hover.hovered && root.shortStatus !== LiveActivities.codexStatus
         tooltipText: LiveActivities.codexStatus
-    }
-
-    NotchWave {
-        anchors.right: parent.right
-        anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
-        accent: "#879dff"
     }
 }
