@@ -11,6 +11,7 @@ Item {
     id: root
 
     required property bool expanded
+    required property bool showTimer
     readonly property alias leftSide: leftRow
     readonly property alias rightSide: rightRow
     readonly property bool hovered: leftHover.hovered || rightHover.hovered
@@ -43,12 +44,9 @@ Item {
     Row {
         id: rightRow
         anchors.left: parent.right
-        spacing: 8
-        leftPadding: HydrationService.enabled && !download.visible ? 8 : 0
         HoverHandler { id: rightHover }
 
         ActivityBubble {
-            id: download
             active: LiveActivities.downloads > 0
             progressBar: true
             amount: LiveActivities.sizeLabel(LiveActivities.bytes).replace(" ", "").replace(/([KMG])B$/, "$1")
@@ -59,8 +57,24 @@ Item {
             onClicked: Quickshell.execDetached(["sh", "-c", 'xdg-open "$(xdg-user-dir DOWNLOAD)"'])
         }
 
-        HydrationButton {
+        ActivityBubble {
+            active: !root.expanded && (Pomodoro.active || root.showTimer || rightHover.hovered)
+            glyph: Pomodoro.paused ? Icons.pause : Icons.timer
+            accent: Pomodoro.accent
+            progress: !Pomodoro.active ? 1 : Pomodoro.stopwatch
+                ? (Pomodoro.seconds % 60) / 60 : 1 - Pomodoro.elapsed / Pomodoro.duration
+            hint: Pomodoro.active ? Pomodoro.label : "Pomodoro"
+            onClicked: Visibilities.setActiveModule("pomodoro")
+        }
+
+        Item {
             visible: HydrationService.enabled
+            width: hydration.width + 8
+            height: hydration.height
+            HydrationButton {
+                id: hydration
+                anchors.right: parent.right
+            }
         }
     }
 }

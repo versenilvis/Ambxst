@@ -51,6 +51,16 @@ PanelWindow {
     readonly property bool isPowermenuOpen: screenVisibilities ? screenVisibilities.powermenu : false
     readonly property bool isToolsOpen: screenVisibilities ? screenVisibilities.tools : false
 
+    readonly property bool isPomodoroOpen: screenVisibilities?.pomodoro ?? false
+    onIsPomodoroOpenChanged: {
+        if (isPomodoroOpen) {
+            notchContainer.stackView.push(pomodoroView);
+            Qt.callLater(() => notchContainer.forceActiveFocus());
+        } else if (notchContainer.stackView.currentItem === pomodoroView) {
+            notchContainer.stackView.pop();
+        }
+    }
+
     onIsDashboardOpenChanged: {
         if (isDashboardOpen) {
             notchContainer.stackView.push(dashboardView);
@@ -128,7 +138,8 @@ PanelWindow {
     readonly property bool isBarVertical: barPosition === "left" || barPosition === "right"
 
     // Notch state properties
-    readonly property bool screenNotchOpen: screenVisibilities ? (screenVisibilities.dashboard || screenVisibilities.powermenu || screenVisibilities.tools) : false
+    readonly property bool screenNotchOpen: screenVisibilities ? (screenVisibilities.dashboard || screenVisibilities.powermenu || screenVisibilities.tools
+        || screenVisibilities.pomodoro) : false
     readonly property bool hasActiveNotifications: Notifications.popupList.length > 0
 
     // Hover state with delay to prevent flickering
@@ -155,7 +166,8 @@ PanelWindow {
         // Show on interaction (hover, open, notifications)
         // This works even in fullscreen, ensuring hover always works
         if (screenNotchOpen || hasActiveNotifications || hoverActive
-                || LiveActivities.banner || LiveActivities.downloads > 0 || LiveActivities.codexTasks > 0) {
+                || LiveActivities.banner || LiveActivities.downloads > 0 || LiveActivities.codexTasks > 0
+                || Pomodoro.active) {
             return true;
         }
         
@@ -260,6 +272,11 @@ PanelWindow {
         visible: false
     }
 
+    PomodoroPanel {
+        id: pomodoroView
+        visible: false
+    }
+
     // Notification view component
     Component {
         id: notificationViewComponent
@@ -303,7 +320,6 @@ PanelWindow {
         // HoverHandler to detect when mouse is over the revealed notch
         HoverHandler {
             id: notchRegionHover
-            enabled: notchPanel.shouldAutoHide
         }
 
         // Animation container for reveal/hide
@@ -366,7 +382,8 @@ PanelWindow {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: notchContainer.width
                 y: notchContainer.anchors.topMargin + 4
-                expanded: notchPanel.screenNotchOpen
+                expanded: notchPanel.screenNotchOpen || notchContainer.stackView.busy
+                showTimer: notchRegionHover.hovered && !notchPanel.hasActiveNotifications
             }
         }
 

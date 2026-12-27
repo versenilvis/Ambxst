@@ -38,6 +38,7 @@ Item {
             case "notch":
                 Visibilities.toggleModule("dashboard");
                 break;
+            case "pomodoro": Visibilities.toggleModule("pomodoro"); break;
             case "dashboard-hydration":
                 GlobalStates.dashboardCurrentTab = 1;
                 Visibilities.setActiveModule("dashboard");

@@ -21,7 +21,8 @@ Item {
 
     // Screen-specific visibility properties passed from parent
     property var visibilities
-    readonly property bool screenNotchOpen: visibilities ? (visibilities.dashboard || visibilities.powermenu || visibilities.tools) : false
+    readonly property bool screenNotchOpen: visibilities ? (visibilities.dashboard || visibilities.powermenu || visibilities.tools
+        || visibilities.pomodoro) : false
     readonly property bool hasActiveNotifications: Notifications.popupList.length > 0
     property bool notificationExpanded: false
 

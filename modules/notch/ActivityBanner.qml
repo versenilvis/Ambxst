@@ -27,7 +27,7 @@ Item {
             visible: preview.status !== Image.Ready
             font.family: Icons.font
             font.pixelSize: 22
-            text: Icons.arrowDown
+            text: root.event?.glyph ?? Icons.arrowDown
             color: Colors.overBackground
         }
         Image {
