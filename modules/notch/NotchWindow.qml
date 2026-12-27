@@ -11,7 +11,6 @@ import qs.modules.widgets.defaultview
 import qs.modules.widgets.dashboard
 import qs.modules.widgets.powermenu
 import qs.modules.widgets.tools
-import qs.modules.widgets.hydration
 import qs.modules.services
 import qs.modules.components
 import qs.config
@@ -137,6 +136,7 @@ PanelWindow {
 
     // Track if mouse is over any notch-related area
     readonly property bool isMouseOverNotch: notchMouseAreaHover.hovered || notchRegionHover.hovered
+        || activities.hovered
 
     readonly property HyprlandMonitor hyprlandMonitor: Hyprland.monitorFor(notchPanel.screen)
     readonly property int activeWorkspaceId: hyprlandMonitor?.activeWorkspace?.id ?? 1
@@ -216,6 +216,8 @@ PanelWindow {
 
     mask: Region {
         item: notchPanel.reveal ? notchRegionContainer : notchHoverRegion
+        Region { item: notchPanel.reveal && activities.enabled ? activities.leftSide : null }
+        Region { item: notchPanel.reveal && activities.enabled ? activities.rightSide : null }
     }
 
     property string screenName: ""
@@ -308,8 +310,8 @@ PanelWindow {
             id: notchAnimationContainer
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            width: notchContainer.width + (hydrationCircleBtn.visible ? (hydrationCircleBtn.width + 12) * 2 : 0)
-            height: Math.max(notchContainer.height + notchContainer.anchors.topMargin, hydrationCircleBtn.visible ? 44 : 0)
+            width: notchContainer.width
+            height: Math.max(notchContainer.height + notchContainer.anchors.topMargin, activities.height + activities.y)
 
             // Stop child animations after the fade without hiding the hover region.
             opacity: notchPanel.reveal ? 1 : 0
@@ -358,24 +360,12 @@ PanelWindow {
                 }
             }
 
-            // Standalone circular hydration button to the right of the notch
-            HydrationButton {
-                id: hydrationCircleBtn
-                anchors.left: notchContainer.right
-                anchors.leftMargin: 8
-                anchors.top: notchAnimationContainer.top
-                anchors.topMargin: (Config.notchTheme === "default" ? 4 : 8)
-
-                visible: HydrationService.enabled && opacity > 0
-                opacity: (HydrationService.enabled && !notchPanel.screenNotchOpen) ? 1.0 : 0.0
-
-                Behavior on opacity {
-                    enabled: Config.animDuration > 0
-                    NumberAnimation {
-                        duration: Config.animDuration / 2
-                        easing.type: Easing.OutQuart
-                    }
-                }
+            NotchActivities {
+                id: activities
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: notchContainer.width
+                y: notchContainer.anchors.topMargin + 4
+                expanded: notchPanel.screenNotchOpen
             }
         }
 
