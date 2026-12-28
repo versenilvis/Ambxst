@@ -523,8 +523,23 @@ PanelWindow {
         ], 180, 32, "desktop");
     }
 
+    Loader {
+        id: wallpaperEditorLoader
+        active: false
+        sourceComponent: WallpaperEditor {
+            desktopContent: desktop.contentItem
+            screen: desktop.screen
+            onDismissed: wallpaperEditorLoader.active = false
+        }
+    }
+
     function openDesktopMenu() {
-        let menuItems = [];
+        let menuItems = [{
+            text: "Change Wallpaper...",
+            icon: Icons.image,
+            isSeparator: false,
+            onTriggered: () => wallpaperEditorLoader.active = true
+        }, { isSeparator: true, text: "" }];
 
         if (!DesktopService.hasItemNamed("Downloads")) {
             menuItems.push({
