@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
+import qs.modules.notch
 import qs.modules.theme
 import qs.modules.components
 import qs.modules.globals
@@ -21,6 +22,8 @@ Item {
 
     property int leftPanelWidth: 0
     required property Item imageViewer
+    property bool exporting: false
+    signal pinRequested(Item image)
 
     Keys.onEscapePressed: {
         if (root.deleteMode) {
@@ -1346,7 +1349,7 @@ Item {
                             anchors.right: parent.right
                             anchors.top: parent.top
                             height: isExpanded ? 56 : parent.height
-                            hoverEnabled: !root.imageViewer.active && !isDraggingForReorder && !resultsList.isScrolling
+                            hoverEnabled: !root.exporting && !root.imageViewer.active && !isDraggingForReorder && !resultsList.isScrolling
                             enabled: !root.deleteMode && !root.aliasMode
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
@@ -2726,14 +2729,45 @@ Item {
                         }
                     }
 
-                    MouseArea {
+                    Item {
+                        id: imageActions
                         readonly property Item preview: previewGif.visible ? previewGif : previewImage
                         anchors.centerIn: parent
                         width: preview.paintedWidth
                         height: preview.paintedHeight
                         visible: !root.imageViewer.active && preview.visible && preview.status === Image.Ready
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.imageViewer.open(preview)
+                        HoverHandler { cursorShape: Qt.OpenHandCursor }
+                        TapHandler {
+                            onTapped: root.imageViewer.open(imageActions.preview)
+                        }
+                        DragHandler {
+                            id: imageDrag
+                            target: null
+                            acceptedButtons: Qt.LeftButton
+                        }
+                    }
+
+                    Item {
+                        id: dragTarget
+                        Drag.active: imageDrag.active || metadataDragArea.drag.active
+                        Drag.dragType: Drag.Automatic
+                        Drag.supportedActions: Qt.CopyAction
+                        Drag.imageSource: imageActions.preview.visible ? imageActions.preview.source : ""
+                        Drag.imageSourceSize: Qt.size(144, 144)
+                        Drag.mimeData: {
+                            if (imageActions.preview.visible)
+                                return {"text/uri-list": imageActions.preview.source.toString()};
+                            if (previewPanel.currentItem?.isFile)
+                                return {"text/uri-list": root.safeCurrentContent.trim()};
+                            return {"text/plain": root.safeCurrentContent};
+                        }
+                        Drag.onDragStarted: root.exporting = true
+                        Drag.onDragFinished: action => {
+                            GlobalStates.resetPaletteHover();
+                            if (action !== Qt.IgnoreAction)
+                                GlobalStates.commandPaletteVisible = false;
+                            root.exporting = false;
+                        }
                     }
 
                     // Placeholder cuando la imagen no está lista
@@ -3600,7 +3634,7 @@ Item {
                             }
                         }
 
-                        // Action buttons column (Open and Drag)
+                        // Actions for the selected item
                         Column {
                             width: 36
                             height: parent.height
@@ -3660,8 +3694,20 @@ Item {
                                 }
                             }
 
-                            // Drag button
+                            NotchAction {
+                                width: 36
+                                height: width
+                                glyph: Icons.pin
+                                iconSize: 20
+                                hint: "Pin to screen"
+                                visible: imageActions.preview.visible
+                                enabled: imageActions.visible
+                                fill: Colors.surface
+                                onClicked: root.pinRequested(imageActions.preview)
+                            }
+
                             StyledRect {
+                                visible: !imageActions.preview.visible
                                 id: dragButton
                                 width: height
                                 height: 36
@@ -3674,40 +3720,6 @@ Item {
                                     ColorAnimation {
                                         duration: Config.animDuration / 2
                                         easing.type: Easing.OutQuart
-                                    }
-                                }
-
-                                // Invisible drag target
-                                Item {
-                                    id: dragTarget
-
-                                    // Drag properties on the invisible item
-                                    Drag.active: metadataDragArea.drag.active
-                                    Drag.dragType: Drag.Automatic
-                                    Drag.supportedActions: Qt.CopyAction
-                                    Drag.mimeData: {
-                                        if (!previewPanel.currentItem)
-                                            return {};
-
-                                        var item = previewPanel.currentItem;
-                                        var content = root.safeCurrentContent.trim();
-
-                                        if (item.isFile) {
-                                            // File: send as URI list
-                                            return {
-                                                "text/uri-list": content
-                                            };
-                                        } else if (item.isImage && item.binaryPath) {
-                                            // Image from clipboard: send as file URI
-                                            return {
-                                                "text/uri-list": "file://" + item.binaryPath
-                                            };
-                                        } else {
-                                            // Text: send as plain text
-                                            return {
-                                                "text/plain": content
-                                            };
-                                        }
                                     }
                                 }
 

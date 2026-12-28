@@ -41,8 +41,12 @@ PanelWindow {
     visible: GlobalStates.commandPaletteVisible
     color: "transparent"
 
+    // Keep the drag source mapped, but let the application below receive the drop.
+    readonly property bool exporting: clipboardLoader.item?.exporting ?? false
+    mask: Region { item: root.exporting ? null : root.contentItem }
+
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: visible && !exporting ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     readonly property int currentTab: GlobalStates.commandPaletteTab
@@ -279,7 +283,7 @@ PanelWindow {
     Rectangle {
         id: background
         enabled: !viewer.active
-        opacity: Math.max(0, 1 - viewer.progress * 2)
+        opacity: root.exporting ? 0 : Math.max(0, 1 - viewer.progress * 2)
         anchors.centerIn: parent
         width: Math.min(1000, parent.width - 48)
         height: Math.min(650, parent.height - 48)
@@ -626,6 +630,7 @@ PanelWindow {
                     asynchronous: !root.visible
                     sourceComponent: ClipboardTab {
                         imageViewer: viewer
+                        onPinRequested: image => root.pinImage(image)
                         leftPanelWidth: 270
                         showSearch: false
                         onBackspaceOnEmpty: GlobalStates.commandPaletteTab = 0
@@ -834,6 +839,12 @@ PanelWindow {
         }
     }
 
+    function pinImage(image: Item) {
+        pin.clipboardId = clipboardLoader.item.currentSelectedItem.id;
+        pin.pin(image, root.screen);
+        GlobalStates.commandPaletteVisible = false;
+    }
+
     PinnedImage {
         id: pin
         property string clipboardId: ""
@@ -850,10 +861,6 @@ PanelWindow {
         onActiveChanged: GlobalStates.resetPaletteHover()
         anchors.fill: parent
         onReturned: root.focusCurrentTab()
-        onPinRequested: {
-            pin.clipboardId = clipboardLoader.item.currentSelectedItem.id;
-            pin.pin(image, root.screen);
-            GlobalStates.commandPaletteVisible = false;
-        }
+        onPinRequested: root.pinImage(image)
     }
 }
