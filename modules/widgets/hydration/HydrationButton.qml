@@ -10,5 +10,5 @@ ActivityBubble {
     accent: HydrationService.alertActive ? Colors.yellow : Colors.cyan
     progress: HydrationService.goalProgress
     hint: HydrationService.alertActive ? "Time to drink" : "Hydration"
-    onClicked: Visibilities.openShelf("hydration")
+    onClicked: Visibilities.openShelf("hydration", Screen.name)
 }

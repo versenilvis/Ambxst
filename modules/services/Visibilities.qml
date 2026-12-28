@@ -102,17 +102,15 @@ Singleton {
 
     property string shelfPage: "focus"
 
-    function openShelf(page: string) {
+    function openShelf(page: string, screenName = "") {
         shelfPage = page;
-        setActiveModule("shelf");
+        setActiveModule("shelf", screenName);
     }
 
-    function setActiveModule(moduleName) {
-        const focusedMonitor = Hyprland.focusedMonitor;
-        if (!focusedMonitor)
+    function setActiveModule(moduleName, screenName = "") {
+        const focusedScreenName = screenName || Hyprland.focusedMonitor?.name || lastFocusedScreen;
+        if (!focusedScreenName)
             return;
-
-        const focusedScreenName = focusedMonitor.name;
 
         clearAll();
 

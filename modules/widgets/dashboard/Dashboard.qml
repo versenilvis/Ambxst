@@ -8,7 +8,6 @@ import qs.modules.services
 import qs.modules.theme
 import qs.modules.widgets.dashboard.notes
 import qs.modules.widgets.dashboard.widgets
-import qs.modules.widgets.hydration
 import qs.config
 
 NotchAnimationBehavior {
@@ -60,12 +59,11 @@ NotchAnimationBehavior {
             anchors.fill: parent
             visible: root.page === 1
         }
-        HydrationView {
+        HydrationPanel {
             id: water
-            anchors.fill: parent
+            anchors.centerIn: parent
+            width: Math.min(parent.width, implicitWidth)
             visible: root.page === 2
-            arrowPosition: "none"
-            onRequestBack: root.showPage(1)
         }
         Loader {
             id: notesLoader
@@ -114,7 +112,7 @@ NotchAnimationBehavior {
         }
         NotchAction {
             glyph: Icons.drop
-            text: "Water"
+            text: "Hydration"
             active: root.page === 2
             onClicked: root.showPage(2)
         }
