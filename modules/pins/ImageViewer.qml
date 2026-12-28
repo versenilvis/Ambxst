@@ -9,6 +9,7 @@ Item {
     id: root
 
     property Item image: null
+    property bool alreadyPinned: false
     readonly property alias frame: frame
     readonly property bool active: image !== null
     readonly property bool closing: motion.running && motion.to === 0
@@ -88,11 +89,12 @@ Item {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 20
-        glyph: Icons.pin
-        text: "Pin"
-        hint: "Pin to screen"
+        glyph: root.alreadyPinned ? Icons.unpin : Icons.pin
+        text: root.alreadyPinned ? "Pinned" : "Pin"
+        hint: root.alreadyPinned ? "Already pinned" : "Pin to screen"
+        enabled: !root.alreadyPinned
         fill: Colors.surfaceContainer
-        ink: Colors.overBackground
+        ink: root.alreadyPinned ? Colors.outline : Colors.overBackground
         visible: root.active && !root.closing
         onClicked: root.pinRequested()
     }

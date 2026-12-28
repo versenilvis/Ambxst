@@ -839,25 +839,50 @@ PanelWindow {
         }
     }
 
+    property var pins: []
+    readonly property var selectedClip: clipboardLoader.item?.currentSelectedItem
+    readonly property bool selectedPinned: !!selectedClip && pins.some(pin =>
+        pin.clipboardId === selectedClip.id || (selectedClip.hash && pin.contentHash === selectedClip.hash))
+
     function pinImage(image: Item) {
-        pin.clipboardId = clipboardLoader.item.currentSelectedItem.id;
-        pin.pin(image, root.screen);
+        if (!selectedClip || selectedPinned || !image || image.status !== Image.Ready) return;
+        const pin = pinComponent.createObject(root, {
+            clipboardId: selectedClip.id,
+            contentHash: selectedClip.hash || ""
+        });
+        if (!pin) return;
+        const occupied = pins.filter(other => other.screen?.name === root.screen?.name).map(other => other.bounds);
+        pins = [...pins, pin];
+        pin.pin(image, root.screen, occupied);
         GlobalStates.commandPaletteVisible = false;
     }
 
-    PinnedImage {
-        id: pin
-        property string clipboardId: ""
-        suspended: root.visible
-        onReturnRequested: {
-            GlobalStates.commandPaletteTab = 1;
-            GlobalStates.commandPaletteVisible = true;
-            Qt.callLater(() => clipboardLoader.item?.restoreImage(clipboardId));
+    function returnToClipboard(itemId: string) {
+        GlobalStates.commandPaletteTab = 1;
+        GlobalStates.commandPaletteVisible = true;
+        Qt.callLater(() => clipboardLoader.item?.restoreImage(itemId));
+    }
+
+    Component {
+        id: pinComponent
+
+        PinnedImage {
+            id: window
+            required property string clipboardId
+            required property string contentHash
+            suspended: root.pins.some(other =>
+                other !== window && other.screen?.name === window.screen?.name && other.expanded)
+            onDismissed: {
+                root.pins = root.pins.filter(other => other !== window);
+                window.destroy();
+            }
+            onReturnRequested: root.returnToClipboard(clipboardId)
         }
     }
 
     ImageViewer {
         id: viewer
+        alreadyPinned: root.selectedPinned
         onActiveChanged: GlobalStates.resetPaletteHover()
         anchors.fill: parent
         onReturned: root.focusCurrentTab()

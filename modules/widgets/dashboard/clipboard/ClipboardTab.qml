@@ -3697,11 +3697,13 @@ Item {
                             NotchAction {
                                 width: 36
                                 height: width
-                                glyph: Icons.pin
+                                readonly property bool pinned: root.imageViewer.alreadyPinned
+                                glyph: pinned ? Icons.unpin : Icons.pin
+                                ink: pinned ? Colors.outline : Colors.overBackground
                                 iconSize: 20
-                                hint: "Pin to screen"
+                                hint: pinned ? "Already pinned" : "Pin to screen"
                                 visible: imageActions.preview.visible
-                                enabled: imageActions.visible
+                                enabled: imageActions.visible && !pinned
                                 fill: Colors.surface
                                 onClicked: root.pinRequested(imageActions.preview)
                             }
