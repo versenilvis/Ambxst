@@ -23,13 +23,20 @@ TOOLS = {
     b"shell_command": "Running command",
     b"wait": "Waiting for command",
 }
+FINISHED = {
+    "Running command": "Ran command",
+    "Waiting for command": "Ran command",
+    "Editing files": "Edited files",
+    "Searching the web": "Searched the web",
+    "Viewing image": "Viewed image",
+    "Using tool": "Used tool",
+}
 ITEMS = {
     b"AgentMessage": "Displayed Codex status update",
     b"CommandExecution": "Ran command",
     b"ImageView": "Viewed image",
     b"FileChange": "Edited files",
     b"WebSearch": "Searched the web",
-    b"Reasoning": THINKING,
 }
 
 
@@ -40,6 +47,20 @@ class Session(NamedTuple):
     changed: float = 0
 
 
+def command_label(header):
+    if re.search(rb'\b(pytest|qmltestrunner|ctest|cargo test|npm test|test[-_]\w+\.(?:py|cjs))\b', header):
+        return "Ran tests"
+    if re.search(rb'\b(?:apply_patch|write_text|write_bytes)\b|\bsed -i\b', header):
+        return "Edited files"
+    if re.search(rb'\bgit (?:status|log|diff|show)\b', header):
+        return "Checked Git"
+    if re.search(rb'\b(?:rg|grep|find|fd)\s', header):
+        return "Searched files"
+    if re.search(rb'\b(?:cat|head|tail|sed -n|ls)\s', header):
+        return "Read files"
+    return "Ran command"
+
+
 def phase(event, header):
     if event == b"item_completed":
         item = ITEM.search(header)
@@ -47,29 +68,49 @@ def phase(event, header):
             if item[1] == b"Extension" and b'"web.search"' in header:
                 return "Searched the web"
             if item[1] == b"CommandExecution":
-                if re.search(rb'\b(pytest|qmltestrunner|cargo test|npm test|ctest)\b', header):
-                    return "Ran tests"
-                if re.search(rb'\b(cat|head|tail|sed -n|rg)\s', header):
-                    return "Read files"
+                return command_label(header.split(b'"aggregated_output":', 1)[0])
             return ITEMS.get(item[1])
     if event in (b"function_call", b"custom_tool_call"):
         tool = TOOL.search(header)
         return TOOLS.get(tool[1], "Using tool") if tool else "Using tool"
-    if event in (b"reasoning", b"function_call_output", b"custom_tool_call_output"):
-        return THINKING
     return None
+
+
+def thread_title(path):
+    # Only use the public thread name, never the first message or final reply.
+    thread_id = path.stem[-36:]
+    title = ""
+    try:
+        with (SESSIONS.parent / "session_index.jsonl").open() as index:
+            for line in index:
+                if thread_id not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if entry.get("id") == thread_id:
+                    title = entry.get("thread_name") or ""
+    except OSError:
+        pass
+    return title.strip()[:160] or "Codex"
 
 
 def scan(previous):
     sessions = {}
-    completed = 0
+    completed = []
     now = time.time()
+    initial = previous is None
+    previous = previous or {}
     for path in SESSIONS.glob("*/*/*/rollout-*.jsonl"):
         try:
             stat = path.stat()
             if now - stat.st_mtime > IDLE_LIMIT:
+                # Resuming a dormant thread must not replay all earlier completions.
+                sessions[path] = Session(stat.st_size)
                 continue
             offset, active, label, changed = previous.get(path, Session())
+            replay = initial or stat.st_size < offset
             if stat.st_size < offset:
                 offset, active, label, changed = Session()
             if stat.st_size > offset:
@@ -84,14 +125,17 @@ def scan(previous):
                             continue
                         event = match[1]
                         if event in (b"task_complete", b"turn_aborted"):
-                            if path in previous and active and event == b"task_complete":
-                                completed += 1
+                            if not replay and active and event == b"task_complete":
+                                completed.append(thread_title(path))
                             active = False
                         elif event == b"task_started":
                             active = True
                             label, changed = THINKING, stat.st_mtime
                         elif active:
+                            # Output and reasoning often arrive in the same batch as the action.
                             status = phase(event, line[:1024])
+                            if event in (b"function_call_output", b"custom_tool_call_output"):
+                                status = FINISHED.get(label)
                             if status:
                                 label, changed = status, stat.st_mtime
             sessions[path] = Session(offset, active, label, changed)
@@ -101,7 +145,7 @@ def scan(previous):
 
 
 if __name__ == "__main__":
-    sessions = {}
+    sessions = None
     last = None
     while True:
         sessions, completed = scan(sessions)
@@ -109,10 +153,10 @@ if __name__ == "__main__":
         latest = max(active, key=lambda s: s.changed, default=Session())
         # Completed actions are brief notices, not a permanent running state.
         label = latest.label
-        if label not in TOOLS.values() and time.time() - latest.changed >= 4:
+        if label not in TOOLS.values() and time.time() - latest.changed >= 6:
             label = THINKING
         status = dict(active=len(active), label=label)
         if status != last or completed:
             print(json.dumps(status | dict(completed=completed)), flush=True)
             last = status
-        time.sleep(1)
+        time.sleep(0.4)

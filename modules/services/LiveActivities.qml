@@ -10,6 +10,7 @@ Singleton {
     id: root
 
     property int codexTasks: 0
+    property double lastCodexCompletion: 0
     property string codexStatus: "Thinking"
     readonly property string codexIcon: Quickshell.iconPath("codex-desktop", "utilities-terminal")
 
@@ -33,6 +34,11 @@ Singleton {
         stdout: SplitParser {
             onRead: line => {
                 const status = JSON.parse(line);
+                if (status.completed?.length) {
+                    root.lastCodexCompletion = Date.now();
+                    for (const title of status.completed)
+                        Notifications.codexFinished(title);
+                }
                 root.codexTasks = status.active;
                 root.codexStatus = status.label;
             }

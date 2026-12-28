@@ -30,6 +30,10 @@ Item {
     property var currentNotification: {
         return (Notifications.popupList.length > currentIndex && currentIndex >= 0) ? Notifications.popupList[currentIndex] : (Notifications.popupList.length > 0 ? Notifications.popupList[0] : null);
     }
+    function componentFor(message) {
+        return message?.codexCompletion ? codexComponent : notificationComponent;
+    }
+
     property bool notchHovered: false
     property bool isNavigating: false
     property bool hovered: notchHovered || isNavigating
@@ -146,7 +150,7 @@ Item {
             lastNotificationCount = Notifications.popupList.length;
             // Actualizar el stack si es necesario
             if (notificationStack.depth === 0) {
-                notificationStack.push(notificationComponent, {
+                notificationStack.push(root.componentFor(Notifications.popupList[currentIndex]), {
                     "notification": Notifications.popupList[currentIndex]
                 });
             }
@@ -192,7 +196,7 @@ Item {
                     // Crear componente inicial
                     Component.onCompleted: {
                         if (Notifications.popupList.length > 0) {
-                            push(notificationComponent, {
+                            push(root.componentFor(Notifications.popupList[0]), {
                                 "notification": Notifications.popupList[0]
                             });
                         }
@@ -204,6 +208,10 @@ Item {
                             const newNotification = Notifications.popupList[index];
                             const currentItem = notificationStack.currentItem;
 
+                            if (newNotification.replacesPopupId && currentItem?.notification?.id === newNotification.replacesPopupId) {
+                                currentItem.notification = newNotification;
+                                return;
+                            }
                             if (!currentItem || !currentItem.notification || currentItem.notification.id !== newNotification.id) {
 
                                 // Determinar dirección de la transición
@@ -215,7 +223,7 @@ Item {
                                 }
 
                                 // Usar replace para evitar acumulación en el stack
-                                replace(notificationComponent, {
+                                replace(root.componentFor(newNotification), {
                                     "notification": newNotification
                                 }, direction);
 
@@ -237,7 +245,7 @@ Item {
 
                         // Si no hay items en el stack, añadir la primera notificación
                         if (notificationStack.depth === 0) {
-                            notificationStack.push(notificationComponent, {
+                            notificationStack.push(root.componentFor(Notifications.popupList[0]), {
                                 "notification": Notifications.popupList[0]
                             });
                             root.currentIndex = 0;
@@ -356,6 +364,15 @@ Item {
                             duration: Config.animDuration
                             easing.type: Easing.OutQuart
                         }
+                    }
+                }
+
+                Component {
+                    id: codexComponent
+
+                    CodexNotification {
+                        width: notificationStack.width
+                        height: implicitHeight
                     }
                 }
 

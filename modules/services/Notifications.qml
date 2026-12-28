@@ -113,6 +113,59 @@ Singleton {
         };
     }
 
+    // Match each local completion to at most one desktop notification, in either order.
+    property var codexEvents: []
+    property int nextLocalId: -1
+
+    function matchCodex(title, native) {
+        const now = Date.now();
+        codexEvents = codexEvents.filter(event => now - event.time < 5000);
+        const index = codexEvents.findIndex(event => native !== event.native
+            && (event.title === title || event.title === "Codex" || title === "Codex"));
+        if (index >= 0)
+            return codexEvents.splice(index, 1)[0];
+        const event = {title, native, time: now, popupId: 0};
+        codexEvents.push(event);
+        return null;
+    }
+
+    function codexFinished(title) {
+        if (popupInhibited || matchCodex(title, false)) return;
+        codexDelay.start();
+    }
+
+    Timer {
+        id: codexDelay
+        interval: 900
+        onTriggered: {
+            for (const event of root.codexEvents) {
+                if (event.native || event.popupId || root.popupInhibited) continue;
+                event.popupId = root.nextLocalId--;
+                const popup = {
+                    id: event.popupId, time: Date.now(), appName: "Codex",
+                    summary: event.title, body: "", codexCompletion: true,
+                    actions: [], appIcon: LiveActivities.codexIcon, image: "", urgency: "1"
+                };
+                root.showPopup(popup, 5000);
+                root.list = root.trimStoredNotifications([...root.list, popup]);
+            }
+        }
+    }
+
+    // Some Codex builds send their desktop notifications under the ChatGPT name.
+    function isCodexCompletion(notification) {
+        if (!notification.summary || notification.urgency === NotificationUrgency.Critical)
+            return false;
+        const actions = notification.actions || [];
+        if (actions.length > 1 || (actions.length && actions[0].identifier !== "default"))
+            return false;
+        if (/^codex(-desktop)?$/i.test(notification.appName)
+                || /^codex(-desktop)?(\.desktop)?$/i.test(notification.desktopEntry))
+            return true;
+        return /^chatgpt$/i.test(notification.appName) && actions.length === 1
+            && (LiveActivities.codexTasks > 0 || Date.now() - LiveActivities.lastCodexCompletion < 5000);
+    }
+
     function notificationToObject(notification) {
         const id = notification.id + root.idOffset;
         notification.closed.connect(function (reason) {
@@ -128,6 +181,7 @@ Singleton {
                     })) : [],
             "appIcon": notification.appIcon || "",
             "appName": notification.appName || "",
+            "codexCompletion": root.isCodexCompletion(notification),
             "body": notification.body || "",
             "image": notification.image || "",
             "summary": notification.summary || "",
@@ -164,7 +218,7 @@ Singleton {
 
     function saveNotifications() {
         // Limitar notificaciones almacenadas a 5 por summary para evitar almacenamiento excesivo
-        const limitedList = trimStoredNotifications(limitNotificationsPerSummary(root.list));
+        const limitedList = trimStoredNotifications(limitNotificationsPerSummary(root.list.filter(n => n.id >= 0)));
         notifFileView.setText(stringifyList(limitedList));
     }
 
@@ -297,15 +351,29 @@ Singleton {
             notification.tracked = true;
             const newNotifObject = notificationToObject(notification);
 
-            // Usar Qt.callLater para evitar race conditions al actualizar la lista
+            const match = newNotifObject.codexCompletion
+                ? root.matchCodex(newNotifObject.summary, true) : null;
+            const timeout = notification.expireTimeout;
+            if (!root.popupInhibited && !match?.popupId)
+                root.showPopup(newNotifObject, timeout);
+
+            // Upgrade a visible fallback in place. Never reopen an already dismissed banner.
             Qt.callLater(() => {
-                root.list = trimStoredNotifications([...root.list, newNotifObject]);
+                const index = match?.popupId
+                    ? root.list.findIndex(n => n.id === match.popupId && n.popup) : -1;
+                const next = root.list.slice();
+                if (index >= 0) {
+                    root.destroyTimer(match.popupId);
+                    newNotifObject.replacesPopupId = match.popupId;
+                    if (!root.popupInhibited) root.showPopup(newNotifObject, timeout);
+                    next[index] = newNotifObject;
+                } else {
+                    next.push(newNotifObject);
+                }
+                root.list = trimStoredNotifications(next);
                 root.cacheImages(newNotifObject);
                 saveNotifications();
             });
-
-            if (!root.popupInhibited)
-                root.showPopup(newNotifObject, notification.expireTimeout);
 
             root.notify(newNotifObject);
         }
@@ -478,7 +546,7 @@ Singleton {
     }
 
     function triggerListChange() {
-        root.list = root.list.slice(0);
+        root.list = root.list.filter(n => n.id >= 0 || n.popup);
     }
 
     function destroyTimer(id) {
