@@ -25,8 +25,7 @@ PanelWindow {
         right: true
     }
 
-    // Only explicitly opened panels can bypass fullscreen hiding.
-    readonly property bool unmapForFullscreen: activeWindowFullscreen && !screenNotchOpen
+    readonly property bool unmapForFullscreen: activeWindowFullscreen && !screenNotchOpen && !hasAlert
         && !(Config.bar?.availableOnFullscreen ?? false)
         && (Config.performance?.unmapOnFullscreen ?? true)
     visible: !unmapForFullscreen
@@ -117,18 +116,22 @@ PanelWindow {
         return windows.every(w => w.floating === true);
     }
 
-    readonly property bool reveal: {
+    readonly property bool hasAlert: hasActiveNotifications || !!LiveActivities.banner
+        || !!notchContainer.stackView.currentItem?.hasSystemEvent
+    readonly property bool reveal: normalReveal || hasAlert
+
+    // Alerts can wake the notch without revealing persistent activities.
+    readonly property bool normalReveal: {
         if (screenNotchOpen || (canHoverReveal && hoverActive))
             return true;
 
-        // Follow this screen's top bar even while live activities or alerts are active.
         if (barPosition === "top")
             return !!barPanelRef?.visible && !!barPanelRef?.reveal;
 
         if (activeWindowFullscreen)
             return false;
 
-        return hasActiveNotifications || LiveActivities.banner || LiveActivities.downloads > 0
+        return LiveActivities.downloads > 0
             || LiveActivities.codexTasks > 0 || Pomodoro.active || isWorkspaceEmptyOrFloating
             || !ToplevelManager.activeToplevel?.activated;
     }
@@ -205,7 +208,9 @@ PanelWindow {
     // Default view component - user@host text
     Component {
         id: defaultViewComponent
-        DefaultView {}
+        DefaultView {
+            showActivities: notchPanel.normalReveal
+        }
     }
 
     // preloaded views to avoid frame drops and lag on first open
@@ -336,6 +341,7 @@ PanelWindow {
 
             NotchActivities {
                 id: activities
+                visible: notchPanel.normalReveal && opacity > 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: notchContainer.width
                 y: notchContainer.y + Math.round((notchContainer.collapsedHeight - height) / 2)

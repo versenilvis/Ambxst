@@ -18,6 +18,8 @@ Item {
     readonly property int notificationPaddingTop: 12
 
     // State
+    required property bool showActivities
+    readonly property bool hasSystemEvent: notchEvents.active
     readonly property bool hasActiveNotifications: Notifications.popupList.length > 0
     readonly property var activePlayer: MprisController.activePlayer
     property bool notchHovered: false
@@ -134,7 +136,7 @@ Item {
             CodexView {
                 id: codexView
                 anchors.centerIn: parent
-                visible: root.codexActive
+                visible: root.showActivities && root.codexActive
             }
 
             NotchMediaView {
@@ -144,7 +146,7 @@ Item {
                 height: root.height
                 anchors.centerIn: parent
                 opacity: (!root.codexActive && !notchEvents.active && notchMedia.hasValidPlayer) ? 1 : 0
-                visible: !root.codexActive && opacity > 0 && !root.isNotchOpen
+                visible: root.showActivities && !root.codexActive && opacity > 0 && !root.isNotchOpen
 
                 Behavior on opacity {
                     enabled: Config.animDuration > 0

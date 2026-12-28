@@ -23,8 +23,9 @@ QtObject {
     
     property string captureMode: "normal"
     
-    property string screenshotsDir: ""
-    property string screenshotsAreaDir: ""
+    property string picturesDir: Quickshell.env("HOME") + "/Pictures"
+    readonly property string screenshotsDir: picturesDir + "/Screenshots"
+    readonly property string screenshotsAreaDir: picturesDir + "/Screenshots_Area"
     property string finalPath: ""
     
     property var _activeWorkspaceIds: []
@@ -43,29 +44,19 @@ QtObject {
     property Process xdgProcess: Process {
         id: xdgProcess
         command: ["bash", "-c", "xdg-user-dir PICTURES"]
-        stdout: StdioCollector {
-             onTextChanged: {
-                // Not running immediately, handled in onExited
-             }
-        }
-        running: true // Run on load
+        stdout: StdioCollector {}
+        running: true
         onExited: exitCode => {
-            var dir = ""
-            if (exitCode === 0) {
-                dir = xdgProcess.stdout.text.trim()
-            }
-            if (dir === "" || dir === Quickshell.env("HOME")) {
-                dir = Quickshell.env("HOME") + "/Pictures"
-            }
-            root.screenshotsDir = dir + "/Screenshots"
-            root.screenshotsAreaDir = root.screenshotsDir
+            const dir = xdgProcess.stdout.text.trim();
+            if (exitCode === 0 && dir && dir !== Quickshell.env("HOME"))
+                root.picturesDir = dir;
             ensureDirProcess.running = true
         }
     }
 
     property Process ensureDirProcess: Process {
         id: ensureDirProcess
-        command: ["mkdir", "-p", root.screenshotsDir]
+        command: ["mkdir", "-p", root.screenshotsDir, root.screenshotsAreaDir]
     }
 
     // Dynamic list of freeze processes, managed via bash for simplicity?
@@ -317,7 +308,7 @@ QtObject {
         else if (cropProcess.mode === "ocr" || cropProcess.mode === "qr")
             root.finalPath = root.cropPath;
         else
-            root.finalPath = (folder || Quickshell.env("HOME") + "/Pictures/Screenshots")
+            root.finalPath = folder
                 + "/Screenshot_" + getTimestamp() + ".png";
         return true;
     }
@@ -389,11 +380,6 @@ QtObject {
     }
 
     function openScreenshotsFolder() {
-        if (root.screenshotsDir === "") {
-             openScreenshotsProcess.command = ["xdg-open", Quickshell.env("HOME") + "/Pictures/Screenshots"];
-        } else {
-             openScreenshotsProcess.command = ["xdg-open", root.screenshotsDir];
-        }
         openScreenshotsProcess.running = true;
     }
 
