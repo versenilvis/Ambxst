@@ -39,6 +39,17 @@ Item {
             hint: LiveActivities.codexStatus
             onClicked: LiveActivities.focusCodex()
         }
+
+        ActivityBubble {
+            active: LiveActivities.antigravityTasks > 0 && (MprisController.isPlaying || LiveActivities.codexTasks > 0)
+            leftSide: true
+            icon: LiveActivities.antigravityIcon
+            glyph: Icons.terminal
+            pulse: true
+            accent: "#a594ff"
+            hint: LiveActivities.antigravityStatus
+            onClicked: LiveActivities.focusAntigravity()
+        }
     }
 
     Row {

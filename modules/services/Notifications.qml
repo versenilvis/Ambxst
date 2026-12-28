@@ -269,65 +269,6 @@ Singleton {
     signal discardAll
     signal timeout(id: var)
 
-    // The desktop app can send its reply before or after the one-second Codex poll.
-    // Match one popup per completion, without inspecting or storing reply text here.
-    readonly property int codexWindow: 2000
-    property var recentCompletions: []
-    property var deferredReplies: []
-
-    function recordCodexCompletion(count: int) {
-        const now = Date.now();
-        recentCompletions = recentCompletions.filter(time => now - time < codexWindow);
-        while (count-- > 0) {
-            if (deferredReplies.length)
-                deferredReplies.shift();
-            else
-                recentCompletions.push(now);
-        }
-    }
-
-    function schedulePopup(notif, timeout) {
-        const reply = /^(chatgpt|codex|codex-desktop)$/i.test(notif.appName)
-            && notif.urgency !== "2" && notif.body && notif.summary
-            && notif.actions.length === 1 && notif.actions[0].identifier === "default";
-        if (!reply) {
-            showPopup(notif, timeout);
-            return;
-        }
-
-        recentCompletions = recentCompletions.filter(time => notif.time - time < codexWindow);
-        if (recentCompletions.length) {
-            recentCompletions.shift();
-            return;
-        }
-        deferredReplies.push({id: notif.id, time: notif.time, timeout: timeout});
-        if (!replyTimer.running) replyTimer.start();
-    }
-
-    Timer {
-        id: replyTimer
-        interval: root.codexWindow
-        onTriggered: {
-            const now = Date.now();
-            while (root.deferredReplies.length) {
-                const next = root.deferredReplies[0];
-                const remaining = next.time + root.codexWindow - now;
-                if (remaining > 0) {
-                    interval = remaining;
-                    restart();
-                    return;
-                }
-                root.deferredReplies.shift();
-                const notif = root.list.find(item => item.id === next.id);
-                if (notif && !root.popupInhibited) {
-                    root.showPopup(notif, next.timeout);
-                    root.triggerListChange();
-                }
-            }
-            interval = root.codexWindow;
-        }
-    }
-
     function showPopup(notif, timeout) {
         notif.popup = true;
         timersById[notif.id] = notifTimerComponent.createObject(root, {
@@ -364,7 +305,7 @@ Singleton {
             });
 
             if (!root.popupInhibited)
-                root.schedulePopup(newNotifObject, notification.expireTimeout);
+                root.showPopup(newNotifObject, notification.expireTimeout);
 
             root.notify(newNotifObject);
         }
@@ -460,7 +401,6 @@ Singleton {
     }
 
     function timeoutNotification(id) {
-        deferredReplies = deferredReplies.filter(entry => entry.id !== id);
         destroyTimer(id);
         root.timeoutWithAnimation(id);
         const newIds = root.pendingTimeoutIds.slice(0);
@@ -472,7 +412,6 @@ Singleton {
     }
 
     function timeoutAll() {
-        deferredReplies = [];
         root.popupList.forEach(notif => {
             root.timeout(notif.id);
         });
@@ -531,7 +470,6 @@ Singleton {
     }
 
     function hideAllPopups() {
-        deferredReplies = [];
         root.popupList.forEach(notif => {
             notif.popup = false;
             destroyTimer(notif.id);

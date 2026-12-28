@@ -132,7 +132,8 @@ PanelWindow {
             return false;
 
         return LiveActivities.downloads > 0
-            || LiveActivities.codexTasks > 0 || Pomodoro.active || isWorkspaceEmptyOrFloating
+            || LiveActivities.codexTasks > 0 || LiveActivities.antigravityTasks > 0
+            || Pomodoro.active || isWorkspaceEmptyOrFloating
             || !ToplevelManager.activeToplevel?.activated;
     }
 

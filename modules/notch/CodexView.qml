@@ -9,16 +9,25 @@ import qs.config
 Item {
     id: root
 
+    property string iconSource: LiveActivities.codexIcon
+    property string statusText: LiveActivities.codexStatus
+    property var focusCallback: LiveActivities.focusCodex
+
     // Reserve equal side slots so changing the status never moves the logo.
     readonly property int sideWidth: logo.width + 20
     readonly property string shortStatus: {
-        switch (LiveActivities.codexStatus) {
+        switch (root.statusText) {
         case "Displayed Codex status update": return "Status update";
         case "Waiting for command": return "Waiting";
+        case "Waiting for input": return "Waiting";
         case "Running command": return "Running";
+        case "Running subagent": return "Subagent";
         case "Searching the web": return "Searching";
         case "Searched the web": return "Searched";
-        default: return LiveActivities.codexStatus;
+        case "Reading files": return "Reading";
+        case "Editing files": return "Editing";
+        case "Managing tasks": return "Managing";
+        default: return root.statusText;
         }
     }
     implicitWidth: Math.min(Screen.width * 0.65,
@@ -36,14 +45,14 @@ Item {
         anchors.left: parent.left
         anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        source: LiveActivities.codexIcon
+        source: root.iconSource
         sourceSize: Qt.size(22, 22)
         width: 22
         height: width
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: LiveActivities.focusCodex()
+            onClicked: if (root.focusCallback) root.focusCallback()
         }
     }
 
@@ -79,7 +88,7 @@ Item {
 
     HoverHandler { id: hover }
     StyledToolTip {
-        show: hover.hovered && root.shortStatus !== LiveActivities.codexStatus
-        tooltipText: LiveActivities.codexStatus
+        show: hover.hovered && root.shortStatus !== root.statusText
+        tooltipText: root.statusText
     }
 }

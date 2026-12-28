@@ -56,16 +56,19 @@ Item {
 
     readonly property bool codexActive: LiveActivities.codexTasks > 0 && !MprisController.isPlaying
         && !notchEvents.active
+    readonly property bool antigravityActive: LiveActivities.antigravityTasks > 0 && !codexActive
+        && !MprisController.isPlaying && !notchEvents.active
+    readonly property bool agentActive: codexActive || antigravityActive
 
     // Computed dimensions
     readonly property real mainRowContentWidth: banner.visible
         ? banner.implicitWidth + mainRowMargin : notchEvents.active
         ? (notchEvents.implicitWidth + mainRowMargin)
-        : codexActive ? codexView.implicitWidth : notchMedia.implicitWidth
+        : agentActive ? codexView.implicitWidth : notchMedia.implicitWidth
     readonly property real mainRowHeight: banner.visible
         ? banner.implicitHeight : notchEvents.active
         ? notchEvents.implicitHeight
-        : codexActive ? codexView.implicitHeight : notchMedia.implicitHeight
+        : agentActive ? codexView.implicitHeight : notchMedia.implicitHeight
     readonly property real notificationMinWidth: expandedState ? 450 : 380
     readonly property real notificationContainerHeight: notificationView.implicitHeight + notificationPaddingTop + notificationPaddingBottom
 
@@ -136,7 +139,10 @@ Item {
             CodexView {
                 id: codexView
                 anchors.centerIn: parent
-                visible: root.showActivities && root.codexActive
+                visible: root.showActivities && root.agentActive
+                iconSource: root.codexActive ? LiveActivities.codexIcon : LiveActivities.antigravityIcon
+                statusText: root.codexActive ? LiveActivities.codexStatus : LiveActivities.antigravityStatus
+                focusCallback: root.codexActive ? LiveActivities.focusCodex : LiveActivities.focusAntigravity
             }
 
             NotchMediaView {
@@ -145,8 +151,8 @@ Item {
                 width: root.width
                 height: root.height
                 anchors.centerIn: parent
-                opacity: (!root.codexActive && !notchEvents.active && notchMedia.hasValidPlayer) ? 1 : 0
-                visible: root.showActivities && !root.codexActive && opacity > 0 && !root.isNotchOpen
+                opacity: (!root.agentActive && !notchEvents.active && notchMedia.hasValidPlayer) ? 1 : 0
+                visible: root.showActivities && !root.agentActive && opacity > 0 && !root.isNotchOpen
 
                 Behavior on opacity {
                     enabled: Config.animDuration > 0
