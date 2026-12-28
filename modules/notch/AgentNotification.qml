@@ -11,6 +11,8 @@ RowLayout {
     id: root
 
     required property var notification
+    readonly property string agent: notification.completionAgent
+    readonly property bool antigravity: agent === "Antigravity"
     readonly property string detail: (notification.body || "").replace(/\s+/g, " ").trim()
     spacing: 12
 
@@ -19,11 +21,12 @@ RowLayout {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         hoverEnabled: true
-        Accessible.name: "Open in Codex — " + root.notification.summary
+        Accessible.name: "Open in " + root.agent + " — " + root.notification.summary
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         onClicked: {
             if (!Notifications.attemptInvokeAction(root.notification.id, "default")) {
-                LiveActivities.focusCodex();
+                if (root.antigravity) LiveActivities.focusAntigravity();
+                else LiveActivities.focusCodex();
                 Notifications.timeoutNotification(root.notification.id);
             }
         }
@@ -36,7 +39,7 @@ RowLayout {
         contentItem: RowLayout {
             spacing: 12
             Image {
-                source: LiveActivities.codexIcon
+                source: root.antigravity ? LiveActivities.antigravityIcon : LiveActivities.codexIcon
                 sourceSize: Qt.size(72, 72)
                 Layout.preferredWidth: 36
                 Layout.preferredHeight: 36
@@ -77,7 +80,7 @@ RowLayout {
         id: dismiss
         readonly property bool closing: hovered || visualFocus
         glyph: closing ? Icons.cancel : Icons.accept
-        hint: "Dismiss Codex notification"
+        hint: "Dismiss " + root.agent + " notification"
         implicitWidth: 30
         implicitHeight: 30
         iconSize: 19

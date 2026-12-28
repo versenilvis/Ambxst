@@ -143,7 +143,7 @@ Singleton {
                 event.popupId = root.nextLocalId--;
                 const popup = {
                     id: event.popupId, time: Date.now(), appName: "Codex",
-                    summary: event.title, body: "", codexCompletion: true,
+                    summary: event.title, body: "", completionAgent: "Codex",
                     actions: [], appIcon: LiveActivities.codexIcon, image: "", urgency: "1"
                 };
                 root.showPopup(popup, 5000);
@@ -152,18 +152,24 @@ Singleton {
         }
     }
 
-    // Some Codex builds send their desktop notifications under the ChatGPT name.
-    function isCodexCompletion(notification) {
+    function completionAgent(notification) {
         if (!notification.summary || notification.urgency === NotificationUrgency.Critical)
-            return false;
+            return "";
         const actions = notification.actions || [];
         if (actions.length > 1 || (actions.length && actions[0].identifier !== "default"))
-            return false;
+            return "";
+        if (/^antigravity(-ide)?$/i.test(notification.appName)
+                && /^Agent finished:\s*\S/i.test(notification.body))
+            return "Antigravity";
+
+        // Some Codex builds send their desktop notifications under the ChatGPT name.
         if (/^codex(-desktop)?$/i.test(notification.appName)
                 || /^codex(-desktop)?(\.desktop)?$/i.test(notification.desktopEntry))
-            return true;
-        return /^chatgpt$/i.test(notification.appName) && actions.length === 1
-            && (LiveActivities.codexTasks > 0 || Date.now() - LiveActivities.lastCodexCompletion < 5000);
+            return "Codex";
+        if (/^chatgpt$/i.test(notification.appName) && actions.length === 1
+                && (LiveActivities.codexTasks > 0 || Date.now() - LiveActivities.lastCodexCompletion < 5000))
+            return "Codex";
+        return "";
     }
 
     function notificationToObject(notification) {
@@ -181,7 +187,7 @@ Singleton {
                     })) : [],
             "appIcon": notification.appIcon || "",
             "appName": notification.appName || "",
-            "codexCompletion": root.isCodexCompletion(notification),
+            "completionAgent": root.completionAgent(notification),
             "body": notification.body || "",
             "image": notification.image || "",
             "summary": notification.summary || "",
@@ -351,7 +357,7 @@ Singleton {
             notification.tracked = true;
             const newNotifObject = notificationToObject(notification);
 
-            const match = newNotifObject.codexCompletion
+            const match = newNotifObject.completionAgent === "Codex"
                 ? root.matchCodex(newNotifObject.summary, true) : null;
             const timeout = notification.expireTimeout;
             if (!root.popupInhibited && !match?.popupId)

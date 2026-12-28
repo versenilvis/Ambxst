@@ -15,7 +15,7 @@ Item {
     // Layout constants
     readonly property int notificationPadding: 16
     readonly property int notificationPaddingBottom: 12
-    readonly property int notificationPaddingTop: notificationView.currentNotification?.codexCompletion ? 8 : 12
+    readonly property int notificationPaddingTop: notificationView.currentNotification?.completionAgent ? 8 : 12
 
     // State
     required property bool showActivities

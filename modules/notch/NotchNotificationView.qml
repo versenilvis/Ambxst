@@ -31,7 +31,7 @@ Item {
         return (Notifications.popupList.length > currentIndex && currentIndex >= 0) ? Notifications.popupList[currentIndex] : (Notifications.popupList.length > 0 ? Notifications.popupList[0] : null);
     }
     function componentFor(message) {
-        return message?.codexCompletion ? codexComponent : notificationComponent;
+        return message?.completionAgent ? agentComponent : notificationComponent;
     }
 
     property bool notchHovered: false
@@ -368,9 +368,9 @@ Item {
                 }
 
                 Component {
-                    id: codexComponent
+                    id: agentComponent
 
-                    CodexNotification {
+                    AgentNotification {
                         width: notificationStack.width
                         height: implicitHeight
                     }
