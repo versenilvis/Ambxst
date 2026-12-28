@@ -7,6 +7,7 @@ import Quickshell.Widgets
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import qs.modules.pins
 import qs.modules.theme
 import qs.modules.components
 import qs.modules.globals
@@ -76,24 +77,28 @@ PanelWindow {
 
     Shortcut {
         sequence: "Escape"
-        onActivated: GlobalStates.commandPaletteVisible = false
+        autoRepeat: false
+        onActivated: {
+            if (viewer.active && !viewer.closing) viewer.close();
+            else GlobalStates.commandPaletteVisible = false;
+        }
     }
 
     Shortcut {
         sequence: "Alt+Right"
-        enabled: root.visible
+        enabled: root.visible && !viewer.active
         onActivated: root.cycleTab(1)
     }
 
     Shortcut {
         sequence: "Alt+Left"
-        enabled: root.visible
+        enabled: root.visible && !viewer.active
         onActivated: root.cycleTab(-1)
     }
 
     Shortcut {
         sequence: "Ctrl+Tab"
-        enabled: root.visible
+        enabled: root.visible && !viewer.active
         onActivated: {
             GlobalStates.commandPaletteTab = (root.currentTab + 1) % root.tabModel.length;
         }
@@ -101,7 +106,7 @@ PanelWindow {
 
     Shortcut {
         sequence: "Ctrl+Shift+Tab"
-        enabled: root.visible
+        enabled: root.visible && !viewer.active
         onActivated: {
             let prevIndex = root.currentTab - 1;
             if (prevIndex < 0) {
@@ -155,7 +160,7 @@ PanelWindow {
         interval: 40
         repeat: true
         onTriggered: {
-            if (!root.visible || sharedSearch.activeFocus || root._focusAttempts >= 10) {
+            if (!root.visible || viewer.active || sharedSearch.activeFocus || root._focusAttempts >= 10) {
                 stop();
                 return;
             }
@@ -166,11 +171,12 @@ PanelWindow {
 
     function focusCurrentTab() {
         root._focusAttempts = 0;
-        Qt.callLater(() => sharedSearch.forceActiveFocus());
+        Qt.callLater(() => { if (!viewer.active) sharedSearch.forceActiveFocus(); });
         focusRetryTimer.restart();
     }
 
     onVisibleChanged: {
+        if (!visible) viewer.reset();
         GlobalStates.resetPaletteHover();
         if (visible) {
             focusCurrentTab();
@@ -189,6 +195,7 @@ PanelWindow {
     }
 
     onCurrentTabChanged: {
+        viewer.reset();
         sharedSearch.text = "";
         if (widgetsLoader.item && widgetsLoader.item.filesMode) {
             widgetsLoader.item.filesMode = false;
@@ -271,6 +278,8 @@ PanelWindow {
 
     Rectangle {
         id: background
+        enabled: !viewer.active
+        opacity: Math.max(0, 1 - viewer.progress * 2)
         anchors.centerIn: parent
         width: Math.min(1000, parent.width - 48)
         height: Math.min(650, parent.height - 48)
@@ -613,9 +622,10 @@ PanelWindow {
 
                 Loader {
                     id: clipboardLoader
-                    active: root.currentTab === 1 || clipboardLoader.status === Loader.Ready || root._preloadClipboard
+                    active: root.currentTab === 1 || root._preloadClipboard
                     asynchronous: !root.visible
                     sourceComponent: ClipboardTab {
+                        imageViewer: viewer
                         leftPanelWidth: 270
                         showSearch: false
                         onBackspaceOnEmpty: GlobalStates.commandPaletteTab = 0
@@ -624,6 +634,7 @@ PanelWindow {
                         }
                     }
                     onLoaded: {
+                        root._preloadClipboard = true;
                         if (root.currentTab === 1) {
                             root.focusCurrentTab();
                             if (clipboardLoader.item && typeof clipboardLoader.item.resetToTop === "function") {
@@ -820,6 +831,29 @@ PanelWindow {
                     }
                 }
             }
+        }
+    }
+
+    PinnedImage {
+        id: pin
+        property string clipboardId: ""
+        suspended: root.visible
+        onReturnRequested: {
+            GlobalStates.commandPaletteTab = 1;
+            GlobalStates.commandPaletteVisible = true;
+            Qt.callLater(() => clipboardLoader.item?.restoreImage(clipboardId));
+        }
+    }
+
+    ImageViewer {
+        id: viewer
+        onActiveChanged: GlobalStates.resetPaletteHover()
+        anchors.fill: parent
+        onReturned: root.focusCurrentTab()
+        onPinRequested: {
+            pin.clipboardId = clipboardLoader.item.currentSelectedItem.id;
+            pin.pin(image, root.screen);
+            GlobalStates.commandPaletteVisible = false;
         }
     }
 }

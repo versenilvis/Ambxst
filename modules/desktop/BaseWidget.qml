@@ -30,7 +30,8 @@ Item {
     property bool resizable: false
     property bool locked: false
     property bool lockAspectRatio: false
-    property bool persistToWidgetService: true
+    property bool desktopManaged: true
+    property bool persistToWidgetService: desktopManaged
     property bool disableAnimations: false
     property bool _clamping: false
     property bool _groupMoving: false
@@ -42,6 +43,7 @@ Item {
     property bool isRatioLocked: false
     property bool isSymmetricResize: false
 
+    signal activated()
     signal positionChangedByUser(real newX, real newY)
     signal sizeChangedByUser(real newX, real newY, real newW, real newH)
     signal lockChangedByUser(bool isLocked)
@@ -53,9 +55,9 @@ Item {
     property color cardBorder: Qt.rgba(1, 1, 1, 0.08)
 
     // Interaction states
-    readonly property bool isHovered: hoverArea.containsMouse
+    readonly property bool isHovered: hoverArea.hovered
     readonly property bool isDragging: dragArea.draggingActive
-    readonly property bool isSelected: WidgetService.selectedWidgetIds.indexOf(root.widgetId) !== -1
+    readonly property bool isSelected: desktopManaged && WidgetService.selectedWidgetIds.indexOf(root.widgetId) !== -1
 
     // Main content slot
     default property alias content: contentContainer.data
@@ -146,6 +148,7 @@ Item {
     }
 
     Component.onCompleted: {
+        if (!desktopManaged) return;
         WidgetService.registerWidget(root.widgetId, root);
         if (WidgetService.positionsLoaded) {
             root.applyPosition();
@@ -153,7 +156,7 @@ Item {
     }
 
     Component.onDestruction: {
-        WidgetService.unregisterWidget(root.widgetId);
+        if (desktopManaged) WidgetService.unregisterWidget(root.widgetId);
     }
 
     // Optional card background
@@ -182,13 +185,13 @@ Item {
 
         onPressed: mouse => {
             if (mouse.button !== Qt.LeftButton || !root.draggable || root.locked || !root.parent) return;
-            WidgetService.isInteracting = true;
+            if (root.desktopManaged) WidgetService.isInteracting = true;
             startMouse = mapToItem(root.parent, mouse.x, mouse.y);
             startX = root.x;
             startY = root.y;
             draggingActive = false;
             groupDragging = root.isSelected && WidgetService.selectedWidgetIds.length > 1;
-            if (!root.isSelected) {
+            if (root.desktopManaged && !root.isSelected) {
                 WidgetService.clearSelection();
             }
             if (groupDragging) {
@@ -222,13 +225,23 @@ Item {
             const maxY = Math.max(0, root.parent.height - root.height);
             const rawX = Math.max(0, Math.min(maxX, startX + dx));
             const rawY = Math.max(0, Math.min(maxY, startY + dy));
-            const snapped = WidgetService.computeSnapForMove(root.widgetId, rawX, rawY, root.width, root.height, 10);
+            const snapped = root.desktopManaged
+                ? WidgetService.computeSnapForMove(root.widgetId, rawX, rawY, root.width, root.height, 10)
+                : Qt.point(rawX, rawY);
             root.x = Math.max(0, Math.min(maxX, (axisLock && dx === 0) ? startX : snapped.x));
             root.y = Math.max(0, Math.min(maxY, (axisLock && dy === 0) ? startY : snapped.y));
         }
 
-        onReleased: {
-            WidgetService.isInteracting = false;
+        onCanceled: {
+            draggingActive = false;
+            groupDragging = false;
+            if (root.desktopManaged) WidgetService.isInteracting = false;
+        }
+
+        onReleased: mouse => {
+            if (root.desktopManaged) WidgetService.isInteracting = false;
+            if (!draggingActive && mouse.button === Qt.LeftButton && containsMouse)
+                root.activated();
             if (draggingActive) {
                 draggingActive = false;
                 if (groupDragging) {
@@ -251,7 +264,7 @@ Item {
         }
 
         onClicked: mouse => {
-            if (mouse.button === Qt.RightButton) {
+            if (root.desktopManaged && mouse.button === Qt.RightButton) {
                 root.openWidgetMenu();
             }
         }
@@ -314,7 +327,7 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: root.locked ? Icons.lock : Icons.dragHandle
+                    text: root.locked ? Icons.lock : Icons.handGrab
                     font.family: Icons.font
                     font.pixelSize: 13
                     color: root.locked ? Colors.primary : Colors.outline
@@ -344,7 +357,7 @@ Item {
         anchors.margins: 10
         width: 26
         height: 26
-        visible: !root.showHeader && (root.isHovered || root.locked)
+        visible: root.desktopManaged && !root.showHeader && (root.isHovered || root.locked)
         z: 10
         opacity: root.isHovered ? 1.0 : (root.locked ? 0.35 : 0.0)
 
@@ -363,7 +376,7 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            text: root.locked ? Icons.lock : Icons.dragHandle
+            text: root.locked ? Icons.lock : Icons.handGrab
             font.family: Icons.font
             font.pixelSize: 12
             color: root.locked ? Colors.primary : Colors.outline
@@ -472,7 +485,7 @@ Item {
 
         onPressed: mouse => {
             if (!root.parent) return;
-            WidgetService.isInteracting = true;
+            if (root.desktopManaged) WidgetService.isInteracting = true;
             startMouse = mapToItem(root.parent, mouse.x, mouse.y);
             startX = root.x;
             startY = root.y;
@@ -544,11 +557,11 @@ Item {
                     if (resizeTop) nextY = startY + (startH - nextH);
                 }
 
-                const snapped = WidgetService.computeSnapForResize(
+                const snapped = root.desktopManaged ? WidgetService.computeSnapForResize(
                     root.widgetId, nextX, nextY, nextW, nextH,
                     keepCenter || resizeLeft, keepCenter || resizeRight, keepCenter || resizeTop, keepCenter || resizeBottom, 6
-                );
-                if (!keepCenter) {
+                ) : null;
+                if (snapped && !keepCenter) {
                     if (snapped.width !== nextW && horiz) {
                         const minW = Math.max(root.minWidth, root.minHeight * startRatio);
                         const maxW = Math.min(maxWBound, maxHBound * startRatio);
@@ -607,18 +620,25 @@ Item {
                 nextY = startY + (startH - nextH);
             }
 
-            const snapped = WidgetService.computeSnapForResize(
+            const snapped = root.desktopManaged ? WidgetService.computeSnapForResize(
                 root.widgetId, nextX, nextY, nextW, nextH,
                 resizeLeft, resizeRight, resizeTop, resizeBottom, 6
-            );
+            ) : Qt.rect(nextX, nextY, nextW, nextH);
             root.x = Math.round(snapped.x);
             root.y = Math.round(snapped.y);
             root.width = Math.round(Math.max(root.minWidth, snapped.width));
             root.height = Math.round(Math.max(root.minHeight, snapped.height));
         }
 
+        onCanceled: {
+            root.isResizing = false;
+            root.isRatioLocked = false;
+            root.isSymmetricResize = false;
+            if (root.desktopManaged) WidgetService.isInteracting = false;
+        }
+
         onReleased: {
-            WidgetService.isInteracting = false;
+            if (root.desktopManaged) WidgetService.isInteracting = false;
             if (root.isResizing) {
                 root.isResizing = false;
                 root.isRatioLocked = false;

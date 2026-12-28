@@ -20,6 +20,7 @@ Item {
     signal backspaceOnEmpty
 
     property int leftPanelWidth: 0
+    required property Item imageViewer
 
     Keys.onEscapePressed: {
         if (root.deleteMode) {
@@ -321,6 +322,15 @@ Item {
         if (visible) {
             resetToTop();
         }
+    }
+
+    function restoreImage(itemId: string) {
+        const index = allItems.findIndex(item => item.id === itemId);
+        if (index < 0) return;
+        hasNavigatedFromSearch = true;
+        selectedIndex = index;
+        resultsList.currentIndex = index;
+        resultsList.positionViewAtIndex(index, ListView.Contain);
     }
 
     function resetToTop() {
@@ -1336,7 +1346,7 @@ Item {
                             anchors.right: parent.right
                             anchors.top: parent.top
                             height: isExpanded ? 56 : parent.height
-                            hoverEnabled: !isDraggingForReorder && !resultsList.isScrolling
+                            hoverEnabled: !root.imageViewer.active && !isDraggingForReorder && !resultsList.isScrolling
                             enabled: !root.deleteMode && !root.aliasMode
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
@@ -2600,6 +2610,7 @@ Item {
 
                 // Preview area
                 Item {
+                    id: previewArea
                     anchors.top: parent.top
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -2609,9 +2620,13 @@ Item {
                     // Preview para imagen estática
                     Image {
                         id: previewImage
+                        readonly property bool enlarged: root.imageViewer.image === this
+                        parent: enlarged ? root.imageViewer.frame : previewArea
                         anchors.fill: parent
-                        sourceSize.width: parent.width > 0 ? parent.width : 0
-                        sourceSize.height: parent.height > 0 ? parent.height : 0
+                        onSourceChanged: if (enlarged) root.imageViewer.reset()
+                        retainWhileLoading: true
+                        sourceSize: enlarged ? Qt.size(Screen.width * Screen.devicePixelRatio,
+                            Screen.height * Screen.devicePixelRatio) : Qt.size(previewArea.width, previewArea.height)
                         fillMode: Image.PreserveAspectFit
                         visible: previewPanel.currentItem && (previewPanel.currentItem.isImage || isImageFile) && !isGifImage
                         source: {
@@ -2660,9 +2675,11 @@ Item {
                     // Preview para GIF animado
                     AnimatedImage {
                         id: previewGif
+                        readonly property bool enlarged: root.imageViewer.image === this
+                        parent: enlarged ? root.imageViewer.frame : previewArea
                         anchors.fill: parent
-                        sourceSize.width: parent.width > 0 ? parent.width : 0
-                        sourceSize.height: parent.height > 0 ? parent.height : 0
+                        onSourceChanged: if (enlarged) root.imageViewer.reset()
+                        sourceSize: Qt.size(Screen.width, Screen.height)
                         fillMode: Image.PreserveAspectFit
                         visible: previewPanel.currentItem && (previewPanel.currentItem.isImage || isImageFile) && isGifImage
                         source: {
@@ -2707,6 +2724,16 @@ Item {
                             }
                             return false;
                         }
+                    }
+
+                    MouseArea {
+                        readonly property Item preview: previewGif.visible ? previewGif : previewImage
+                        anchors.centerIn: parent
+                        width: preview.paintedWidth
+                        height: preview.paintedHeight
+                        visible: !root.imageViewer.active && preview.visible && preview.status === Image.Ready
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.imageViewer.open(preview)
                     }
 
                     // Placeholder cuando la imagen no está lista
