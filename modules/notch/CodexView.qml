@@ -19,14 +19,6 @@ Item {
         switch (root.statusText) {
         case "Displayed Codex status update": return "Status update";
         case "Waiting for command": return "Waiting";
-        case "Waiting for input": return "Waiting";
-        case "Running command": return "Running";
-        case "Running subagent": return "Subagent";
-        case "Searching the web": return "Searching";
-        case "Searched the web": return "Searched";
-        case "Reading files": return "Reading";
-        case "Editing files": return "Editing";
-        case "Managing tasks": return "Managing";
         default: return root.statusText;
         }
     }
@@ -37,7 +29,7 @@ Item {
     TextMetrics {
         id: longestStatus
         font: status.font
-        text: "Viewed image"
+        text: "Searching the web"
     }
 
     Image {
