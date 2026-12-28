@@ -36,20 +36,12 @@ Item {
     implicitHeight: Math.max(stackContainer.height, collapsedHeight)
 
     // DefaultView animates hover sizing itself; the background must follow it frame for frame.
-    Behavior on implicitWidth {
+    NotchResize on implicitWidth {
         enabled: (screenNotchOpen || stackViewInternal.busy) && Config.animDuration > 0
-        NumberAnimation {
-            duration: Config.animDuration
-            easing.type: Easing.OutQuart
-        }
     }
 
-    Behavior on implicitHeight {
+    NotchResize on implicitHeight {
         enabled: (screenNotchOpen || stackViewInternal.busy) && Config.animDuration > 0
-        NumberAnimation {
-            duration: Config.animDuration
-            easing.type: Easing.OutQuart
-        }
     }
 
     // StyledRect extendido que cubre todo (notch + corners) para usar como máscara

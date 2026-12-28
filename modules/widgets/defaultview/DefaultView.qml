@@ -73,21 +73,8 @@ Item {
 
     implicitHeight: (notchContainer.notificationExpanded && hasActiveNotifications) ? notificationContainerHeight : mainRowHeight
 
-    Behavior on implicitWidth {
-        enabled: Config.animDuration > 0
-        NumberAnimation {
-            duration: Config.animDuration
-            easing.type: Easing.OutQuart
-        }
-    }
-
-    Behavior on implicitHeight {
-        enabled: Config.animDuration > 0
-        NumberAnimation {
-            duration: Config.animDuration
-            easing.type: Easing.OutQuart
-        }
-    }
+    NotchResize on implicitWidth {}
+    NotchResize on implicitHeight {}
 
     Keys.onPressed: event => {
         if (expandedState && activePlayer) {
