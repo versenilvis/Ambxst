@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
-import qs.modules.notch
+import qs.modules.design as UI
 import qs.modules.theme
 import qs.modules.components
 import qs.modules.globals
@@ -756,7 +756,7 @@ Item {
     RowLayout {
         id: mainLayout
         anchors.fill: parent
-        spacing: 8
+        spacing: UI.Design.inset
 
         // Columna izquierda: Search + Lista
         Item {
@@ -1048,47 +1048,22 @@ Item {
                 }
             }
 
-            RowLayout {
+            UI.Segments {
                 id: filters
                 anchors.top: searchRow.bottom
-                anchors.topMargin: root.showSearch ? 8 : 0
+                anchors.topMargin: root.showSearch ? UI.Design.gap : 0
                 width: parent.width
-                spacing: 4
+                height: UI.Design.controlHeight
+                color: UI.Design.raised
+                cell: Math.floor((width - 6) / labels.length)
+                selection: Qt.alpha(UI.Design.accent, 0.2)
+                selectedInk: UI.Design.accent
+                buttonFocus: Qt.NoFocus
+                labels: ["All", "Links", "Color", "Image"]
+                current: labels.indexOf(root.activeFilter)
                 enabled: !root.deleteMode && !root.aliasMode
                 opacity: enabled ? 1 : 0.5
-
-                Repeater {
-                    model: ["All", "Links", "Color", "Image"]
-                    Button {
-                        id: chip
-                        required property string modelData
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 32
-                        text: modelData
-                        checked: root.activeFilter === modelData
-                        focusPolicy: Qt.NoFocus
-                        hoverEnabled: true
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        onClicked: root.selectFilter(modelData)
-                        background: Rectangle {
-                            radius: height / 2
-                            color: chip.checked ? Colors.primary
-                                : chip.hovered ? Colors.surfaceBright : Colors.surface
-                            Behavior on color { ColorAnimation { duration: Config.animDuration / 2 } }
-                        }
-                        contentItem: Text {
-                            text: chip.text
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            font.family: Config.theme.font
-                            font.pixelSize: Styling.fontSize(-1)
-                            font.weight: Font.DemiBold
-                            color: chip.checked ? Colors.overPrimary : Colors.overBackground
-                            scale: chip.down ? 0.94 : chip.hovered ? 1.04 : 1
-                            Behavior on scale { NumberAnimation { duration: Config.animDuration / 3 } }
-                        }
-                    }
-                }
+                onChosen: index => root.selectFilter(labels[index])
             }
 
             // Lista del clipboard
@@ -1262,20 +1237,11 @@ Item {
                             }
                         }
 
-                        StyledRect {
+                        Rectangle {
                             anchors.fill: parent
-                            variant: {
-                                if (root.deleteMode) {
-                                    return "error";
-                                } else if (root.aliasMode) {
-                                    return "secondary";
-                                } else if (root.expandedItemIndex >= 0 && root.selectedIndex === root.expandedItemIndex) {
-                                    return "pane";
-                                } else {
-                                    return "primary";
-                                }
-                            }
-                            radius: Styling.radius(4)
+                            color: root.deleteMode ? Colors.error
+                                : root.aliasMode ? Colors.secondary : Qt.alpha(UI.Design.accent, 0.18)
+                            radius: UI.Design.rowRadius
                         }
                     }
 
@@ -1314,16 +1280,13 @@ Item {
 
                         property bool isInDeleteMode: root.deleteMode && modelData.id === root.itemToDelete
                         property bool isInAliasMode: root.aliasMode && modelData.id === root.itemToAlias
-                        property bool isSelected: root.selectedIndex === index
                         property bool isExpanded: index === root.expandedItemIndex
                         property bool isDraggingForReorder: false
                         property color textColor: {
                             if (isInDeleteMode) {
                                 return Styling.srItem("error");
-                            } else if (isExpanded) {
-                                return Styling.srItem("pane");
-                            } else if (isSelected) {
-                                return Styling.srItem("primary");
+                            } else if (isInAliasMode) {
+                                return Colors.overSecondary;
                             } else {
                                 return Colors.overSurface;
                             }
@@ -1338,8 +1301,7 @@ Item {
                                 return modelData.alias || "Image";
                             } else {
                                 let preview = modelData.alias || modelData.preview || "";
-                                // Replace newlines with spaces for single-line display
-                                return preview.replace(/\n/g, ' ').replace(/\r/g, '');
+                                return preview.trim().split(/\r?\n/, 1)[0];
                             }
                         }
 
@@ -2176,8 +2138,6 @@ Item {
                                             return "oversecondary";
                                         } else if (isExpanded) {
                                             return "primary";
-                                        } else if (isSelected) {
-                                            return "overprimary";
                                         } else {
                                             return "common";
                                         }
@@ -2254,7 +2214,7 @@ Item {
                                                 return Icons.file;
                                             if (iconStr === "link")
                                                 return Icons.globe; // Fallback for URLs (failed favicon or no favicon)
-                                            return Icons.clip;
+                                            return Icons.textT;
                                         }
                                         color: iconBackground.item
                                         font.family: Icons.font
@@ -2371,7 +2331,7 @@ Item {
                                         color: textColor
                                         font.family: Config.theme.font
                                         font.pixelSize: Config.theme.fontSize
-                                        font.weight: Font.Bold
+                                        font.weight: Font.DemiBold
                                         elide: Text.ElideRight
                                         maximumLineCount: 1
                                         wrapMode: Text.NoWrap
@@ -2460,8 +2420,6 @@ Item {
                                             return Colors.overError;
                                         } else if (isExpanded) {
                                             return Colors.overBackground;
-                                        } else if (isSelected) {
-                                            return Styling.srItem("primary");
                                         } else {
                                             return Colors.outline;
                                         }
@@ -2471,7 +2429,7 @@ Item {
                                     elide: Text.ElideRight
                                     maximumLineCount: 1
                                     wrapMode: Text.NoWrap
-                                    opacity: 0.8
+                                    opacity: 1
 
                                     Behavior on color {
                                         enabled: Config.animDuration > 0
@@ -2594,24 +2552,22 @@ Item {
             }
         }
 
-        Separator {
-            vert: true
-        }
-
-        // Preview panel (toda la altura, resto del ancho)
-        Item {
+        UI.Surface {
             id: previewPanel
+            inset: true
             Layout.fillWidth: true
             Layout.fillHeight: true
 
             property var currentItem: root.selectedIndex >= 0 && root.selectedIndex < root.allItems.length ? root.allItems[root.selectedIndex] : null
 
+            readonly property var swatch: currentItem && !currentItem.isFile && !currentItem.isImage
+                ? ClipboardUtils.colorValue(root.safeCurrentContent) : null
             // Content when item is selected
             Item {
                 anchors.fill: parent
+                anchors.margins: UI.Design.inset
                 visible: previewPanel.currentItem
 
-                // Preview area
                 Item {
                     id: previewArea
                     anchors.top: parent.top
@@ -2803,9 +2759,29 @@ Item {
                     }
 
                     // Preview para texto con scroll
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: UI.Design.inset
+                        visible: previewPanel.swatch !== null
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: UI.Design.innerRadius
+                            color: previewPanel.swatch ?? "transparent"
+                            border.color: Qt.alpha(UI.Design.ink, 0.12)
+                        }
+                        UI.UiLabel {
+                            Layout.fillWidth: true
+                            text: root.safeCurrentContent
+                            font.pixelSize: UI.Design.bodySize + 12
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
                     Flickable {
                         anchors.fill: parent
-                        visible: previewPanel.currentItem && !previewPanel.currentItem.isImage && !previewPanel.currentItem.isFile
+                        visible: previewPanel.currentItem && !previewPanel.currentItem.isImage
+                            && !previewPanel.currentItem.isFile && previewPanel.swatch === null
                         clip: true
                         contentWidth: width
                         contentHeight: textPreviewColumn.height
@@ -3363,7 +3339,8 @@ Item {
                                     return s;
                                 }
                                 font.family: Config.theme.font
-                                font.pixelSize: Config.theme.fontSize
+                                font.pixelSize: Styling.fontSize(2)
+                                lineHeight: 1.28
                                 color: Colors.overBackground
                                 wrapMode: Text.Wrap
                                 width: parent.width
@@ -3480,180 +3457,202 @@ Item {
                 }
 
                 // Separator
-                Separator {
+                Rectangle {
                     id: separator
                     anchors.bottom: metadataSection.top
                     anchors.bottomMargin: 8
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    height: 2
-                    vert: false
+                    height: 1
+                    color: Qt.alpha(UI.Design.ink, 0.09)
                 }
 
-                // Metadata section
-                Item {
+                RowLayout {
                     id: metadataSection
                     anchors.bottom: parent.bottom
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: 80
+                    width: parent.width
+                    spacing: UI.Design.gap
 
-                    Row {
-                        anchors.fill: parent
-                        spacing: 8
+                    Column {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 4
 
-                        Column {
-                            width: {
-                                // Always reserve space for buttons if there's an item
-                                return parent.width - (previewPanel.currentItem ? 36 + 8 : 0);
-                            }
-                            height: parent.height
-                            spacing: 4
+                        // Row 1: MIME and Size
+                        Row {
+                            width: parent.width
+                            spacing: 16
 
-                            // Row 1: MIME and Size
-                            Row {
-                                width: parent.width
-                                spacing: 16
+                            Column {
+                                width: (parent.width - parent.spacing) / 2
+                                spacing: 2
 
-                                Column {
-                                    width: (parent.width - parent.spacing) / 2
-                                    spacing: 2
-
-                                    Text {
-                                        text: "MIME Type"
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Styling.fontSize(-2)
-                                        font.weight: Font.Medium
-                                        color: Colors.outline
-                                    }
-
-                                    Text {
-                                        text: previewPanel.currentItem ? previewPanel.currentItem.mime : ""
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Config.theme.fontSize
-                                        font.weight: Font.Normal
-                                        color: Colors.overBackground
-                                        elide: Text.ElideRight
-                                        width: parent.width
-                                    }
+                                Text {
+                                    text: "MIME Type"
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    font.weight: Font.Medium
+                                    color: Colors.outline
                                 }
 
-                                Column {
-                                    width: (parent.width - parent.spacing) / 2
-                                    spacing: 2
-
-                                    Text {
-                                        text: "Size"
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Styling.fontSize(-2)
-                                        font.weight: Font.Medium
-                                        color: Colors.outline
-                                    }
-
-                                    Text {
-                                        text: {
-                                            if (!previewPanel.currentItem)
-                                                return "";
-                                            var bytes = previewPanel.currentItem.size || 0;
-                                            if (bytes < 1024)
-                                                return bytes + " B";
-                                            if (bytes < 1024 * 1024)
-                                                return (bytes / 1024).toFixed(1) + " KB";
-                                            return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-                                        }
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Config.theme.fontSize
-                                        font.weight: Font.Normal
-                                        color: Colors.overBackground
-                                    }
+                                Text {
+                                    text: previewPanel.currentItem ? previewPanel.currentItem.mime : ""
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Config.theme.fontSize
+                                    font.weight: Font.Normal
+                                    color: Colors.overBackground
+                                    elide: Text.ElideRight
+                                    width: parent.width
                                 }
                             }
 
-                            // Row 2: Date and Checksum
-                            Row {
-                                width: parent.width
-                                spacing: 16
+                            Column {
+                                width: (parent.width - parent.spacing) / 2
+                                spacing: 2
 
-                                Column {
-                                    width: (parent.width - parent.spacing) / 2
-                                    spacing: 2
-
-                                    Text {
-                                        text: "Date"
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Styling.fontSize(-2)
-                                        font.weight: Font.Medium
-                                        color: Colors.outline
-                                    }
-
-                                    Text {
-                                        text: {
-                                            if (!previewPanel.currentItem || !previewPanel.currentItem.createdAt)
-                                                return "Unknown";
-                                            var date = new Date(previewPanel.currentItem.createdAt);
-                                            return Qt.formatDateTime(date, "MMM dd, yyyy hh:mm:ss AP");
-                                        }
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Config.theme.fontSize
-                                        font.weight: Font.Normal
-                                        color: Colors.overBackground
-                                    }
+                                Text {
+                                    text: "Size"
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    font.weight: Font.Medium
+                                    color: Colors.outline
                                 }
 
-                                Column {
-                                    width: (parent.width - parent.spacing) / 2
-                                    spacing: 2
-
-                                    Text {
-                                        text: "Checksum"
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Styling.fontSize(-2)
-                                        font.weight: Font.Medium
-                                        color: Colors.outline
+                                Text {
+                                    text: {
+                                        if (!previewPanel.currentItem)
+                                            return "";
+                                        var bytes = previewPanel.currentItem.size || 0;
+                                        if (bytes < 1024)
+                                            return bytes + " B";
+                                        if (bytes < 1024 * 1024)
+                                            return (bytes / 1024).toFixed(1) + " KB";
+                                        return (bytes / (1024 * 1024)).toFixed(1) + " MB";
                                     }
-
-                                    Text {
-                                        text: {
-                                            if (!previewPanel.currentItem || !previewPanel.currentItem.hash)
-                                                return "N/A";
-                                            var hash = previewPanel.currentItem.hash;
-                                            // Show first 8 and last 8 characters
-                                            if (hash.length > 16) {
-                                                return hash.substring(0, 8) + "..." + hash.substring(hash.length - 8);
-                                            }
-                                            return hash;
-                                        }
-                                        font.family: Config.theme.font
-                                        font.pixelSize: Config.theme.fontSize
-                                        font.weight: Font.Normal
-                                        color: Colors.overBackground
-                                        elide: Text.ElideMiddle
-                                        width: parent.width
-                                    }
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Config.theme.fontSize
+                                    font.weight: Font.Normal
+                                    color: Colors.overBackground
                                 }
                             }
                         }
 
-                        // Actions for the selected item
-                        Column {
-                            width: 36
-                            height: parent.height
-                            spacing: 4
-                            visible: previewPanel.currentItem !== null
+                        // Row 2: Date and Checksum
+                        Row {
+                            width: parent.width
+                            spacing: 16
 
-                            // Open button (for files, images, and URLs)
-                            StyledRect {
-                                width: height
-                                height: 36
-                                variant: metadataOpenButtonMouseArea.containsMouse ? "focus" : "common"
-                                color: metadataOpenButtonMouseArea.containsMouse ? Colors.surfaceBright : Colors.surface
-                                radius: Styling.radius(0)
-                                visible: {
-                                    if (!previewPanel.currentItem)
-                                        return false;
-                                    var item = previewPanel.currentItem;
-                                    return item.isFile || item.isImage || ClipboardUtils.isUrl(root.safeCurrentContent);
+                            Column {
+                                width: (parent.width - parent.spacing) / 2
+                                spacing: 2
+
+                                Text {
+                                    text: "Date"
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    font.weight: Font.Medium
+                                    color: Colors.outline
                                 }
+
+                                Text {
+                                    text: {
+                                        if (!previewPanel.currentItem || !previewPanel.currentItem.createdAt)
+                                            return "Unknown";
+                                        var date = new Date(previewPanel.currentItem.createdAt);
+                                        return Qt.formatDateTime(date, "MMM dd, yyyy hh:mm:ss AP");
+                                    }
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Config.theme.fontSize
+                                    font.weight: Font.Normal
+                                    color: Colors.overBackground
+                                }
+                            }
+
+                            Column {
+                                width: (parent.width - parent.spacing) / 2
+                                spacing: 2
+
+                                Text {
+                                    text: "Checksum"
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    font.weight: Font.Medium
+                                    color: Colors.outline
+                                }
+
+                                Text {
+                                    text: {
+                                        if (!previewPanel.currentItem || !previewPanel.currentItem.hash)
+                                            return "N/A";
+                                        var hash = previewPanel.currentItem.hash;
+                                        // Show first 8 and last 8 characters
+                                        if (hash.length > 16) {
+                                            return hash.substring(0, 8) + "..." + hash.substring(hash.length - 8);
+                                        }
+                                        return hash;
+                                    }
+                                    font.family: Config.theme.font
+                                    font.pixelSize: Config.theme.fontSize
+                                    font.weight: Font.Normal
+                                    color: Colors.overBackground
+                                    elide: Text.ElideMiddle
+                                    width: parent.width
+                                }
+                            }
+                        }
+                    }
+
+                    Column {
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: UI.Design.gap / 2
+                        visible: previewPanel.currentItem !== null
+                        enabled: !root.deleteMode && !root.aliasMode
+
+                        UI.Pill {
+                            symbol: true
+                            text: Icons.popOpen
+                            hint: "Open"
+                            focusPolicy: Qt.NoFocus
+                            visible: previewPanel.currentItem && (previewPanel.currentItem.isFile
+                                || previewPanel.currentItem.isImage || ClipboardUtils.isUrl(root.safeCurrentContent))
+                            onClicked: root.openItem(previewPanel.currentItem.id)
+                        }
+
+                        UI.Pill {
+                            readonly property bool pinned: root.imageViewer.alreadyPinned
+                            symbol: true
+                            text: pinned ? Icons.unpin : Icons.pin
+                            hint: pinned ? "Already pinned" : "Pin to screen"
+                            focusPolicy: Qt.NoFocus
+                            visible: imageActions.preview.visible
+                            enabled: imageActions.visible && !pinned
+                            onClicked: root.pinRequested(imageActions.preview)
+                        }
+
+                        StyledRect {
+                            visible: !imageActions.preview.visible
+                            id: dragButton
+                            width: height
+                            height: 36
+                            variant: metadataDragArea.containsMouse ? "focus" : "common"
+                            color: metadataDragArea.containsMouse ? Colors.surfaceBright : Colors.surface
+                            radius: Styling.radius(0)
+
+                            Behavior on color {
+                                enabled: Config.animDuration > 0
+                                ColorAnimation {
+                                    duration: Config.animDuration / 2
+                                    easing.type: Easing.OutQuart
+                                }
+                            }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: Icons.handGrab
+                                font.family: Icons.font
+                                font.pixelSize: 20
+                                color: metadataDragArea.containsMouse ? Styling.srItem("overprimary") : Colors.overBackground
+                                textFormat: Text.RichText
 
                                 Behavior on color {
                                     enabled: Config.animDuration > 0
@@ -3662,93 +3661,14 @@ Item {
                                         easing.type: Easing.OutQuart
                                     }
                                 }
-
-                                MouseArea {
-                                    id: metadataOpenButtonMouseArea
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-
-                                    onClicked: {
-                                        if (previewPanel.currentItem) {
-                                            root.openItem(previewPanel.currentItem.id);
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: Icons.popOpen
-                                    font.family: Icons.font
-                                    font.pixelSize: 20
-                                    color: metadataOpenButtonMouseArea.containsMouse ? Styling.srItem("overprimary") : Colors.overBackground
-                                    textFormat: Text.RichText
-
-                                    Behavior on color {
-                                        enabled: Config.animDuration > 0
-                                        ColorAnimation {
-                                            duration: Config.animDuration / 2
-                                            easing.type: Easing.OutQuart
-                                        }
-                                    }
-                                }
                             }
 
-                            NotchAction {
-                                width: 36
-                                height: width
-                                readonly property bool pinned: root.imageViewer.alreadyPinned
-                                glyph: pinned ? Icons.unpin : Icons.pin
-                                ink: pinned ? Colors.outline : Colors.overBackground
-                                iconSize: 20
-                                hint: pinned ? "Already pinned" : "Pin to screen"
-                                visible: imageActions.preview.visible
-                                enabled: imageActions.visible && !pinned
-                                fill: Colors.surface
-                                onClicked: root.pinRequested(imageActions.preview)
-                            }
-
-                            StyledRect {
-                                visible: !imageActions.preview.visible
-                                id: dragButton
-                                width: height
-                                height: 36
-                                variant: metadataDragArea.containsMouse ? "focus" : "common"
-                                color: metadataDragArea.containsMouse ? Colors.surfaceBright : Colors.surface
-                                radius: Styling.radius(0)
-
-                                Behavior on color {
-                                    enabled: Config.animDuration > 0
-                                    ColorAnimation {
-                                        duration: Config.animDuration / 2
-                                        easing.type: Easing.OutQuart
-                                    }
-                                }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: Icons.handGrab
-                                    font.family: Icons.font
-                                    font.pixelSize: 20
-                                    color: metadataDragArea.containsMouse ? Styling.srItem("overprimary") : Colors.overBackground
-                                    textFormat: Text.RichText
-
-                                    Behavior on color {
-                                        enabled: Config.animDuration > 0
-                                        ColorAnimation {
-                                            duration: Config.animDuration / 2
-                                            easing.type: Easing.OutQuart
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: metadataDragArea
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.OpenHandCursor
-                                    drag.target: dragTarget
-                                }
+                            MouseArea {
+                                id: metadataDragArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.OpenHandCursor
+                                drag.target: dragTarget
                             }
                         }
                     }
@@ -3761,13 +3681,15 @@ Item {
                 spacing: 16
                 visible: !previewPanel.currentItem
 
-                Text {
-                    text: Icons.cactus
-                    font.family: Icons.font
-                    font.pixelSize: 48
-                    color: Colors.surfaceBright
+                UI.Glyph {
+                    text: Icons.clipboard
+                    size: 38
+                    color: UI.Design.secondary
                     anchors.horizontalCenter: parent.horizontalCenter
-                    textFormat: Text.RichText
+                }
+                UI.UiLabel {
+                    text: "No selection"
+                    color: UI.Design.secondary
                 }
             }
         }

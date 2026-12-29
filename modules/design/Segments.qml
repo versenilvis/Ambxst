@@ -9,6 +9,7 @@ Rectangle {
     property var icons: []
     property int pixels: Design.bodySize - 1
     property int cell: 0
+    property int buttonFocus: Qt.StrongFocus
     property color selection: Design.selected
     property color selectedInk: Design.ink
     property color inactiveInk: Design.secondary
@@ -18,7 +19,8 @@ Rectangle {
     implicitWidth: row.width + 6
     color: Design.surface
 
-    readonly property Item active: current >= 0 && buttons.count > current ? buttons.itemAt(current) : null
+    readonly property Item active: current >= 0 && current < labels.length
+        ? row.children[current] ?? null : null
     Rectangle {
         x: (root.active?.x ?? 0) + 3
         y: 3
@@ -48,7 +50,9 @@ Rectangle {
                 height: root.height - 6
                 text: modelData
                 pixels: root.pixels
+                font.letterSpacing: 0.3
                 flat: true
+                focusPolicy: root.buttonFocus
                 motion: root.reduced ? 0 : Design.feedbackMs
                 glyph: root.icons[index] ?? ""
                 foreground: index === root.current ? root.selectedInk : root.inactiveInk

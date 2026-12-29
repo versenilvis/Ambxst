@@ -52,6 +52,7 @@ T.AbstractButton {
         elide: Text.ElideRight
         font.family: Design.bodyFont
         font.pixelSize: control.pixels
+        font.letterSpacing: control.font.letterSpacing
         font.weight: control.symbol ? Font.Normal : Font.DemiBold
         color: control.foreground
         horizontalAlignment: Text.AlignHCenter

@@ -3,16 +3,16 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Widgets
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import qs.modules.pins
+import qs.modules.design as UI
 import qs.modules.theme
 import qs.modules.components
 import qs.modules.globals
-import qs.modules.services
 import qs.config
+import "../../design/Symbols.js" as Symbols
 import qs.modules.widgets.dashboard.widgets
 import qs.modules.widgets.dashboard.clipboard
 import qs.modules.widgets.dashboard.controls
@@ -50,31 +50,30 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
 
     readonly property int currentTab: GlobalStates.commandPaletteTab
-    readonly property var tabModel: [
-        { name: "Apps", icon: Icons.apps },
-        { name: "Clipboard", icon: Icons.clipboard },
-        { name: "Settings", icon: Icons.gear }
-    ]
+    readonly property var sections: ["Apps", "Clipboard", "Files", "Settings"]
+    property bool listMode: false
 
-    readonly property bool launcherFilesMode: (widgetsLoader.item && widgetsLoader.item.filesMode) ? true : false
-    // Footer hints are per tab: the palette tells you what Enter does *here*
-    readonly property var tabHints: [
-        [
-            { key: "↑↓", label: "navigate" },
-            { key: "↵", label: "open" },
-            { key: "Tab", label: launcherFilesMode ? "switch to apps" : "switch to files" }
-        ],
-        [{ key: "↵", label: "copy & close" }, { key: "⌘↵", label: "open" }, { key: "⌘P", label: "pin" }],
-        [{ key: "↑↓", label: "navigate" }, { key: "↵", label: "select" }, { key: "esc", label: "close" }]
-    ]
+    function selectSection(index) {
+        sectionMenu.close();
+        GlobalStates.commandPaletteTab = index;
+        focusCurrentTab();
+    }
 
     Shortcut {
         sequence: "Escape"
+        enabled: !sectionMenu.visible
         autoRepeat: false
         onActivated: {
             if (viewer.active && !viewer.closing) viewer.close();
+            else if (widgetsLoader.item?.optionsOpen) widgetsLoader.item.dismissOptions();
             else GlobalStates.commandPaletteVisible = false;
         }
+    }
+
+    Shortcut {
+        sequence: "Shift+Return"
+        enabled: root.visible && root.currentTab === 0 && !viewer.active && !sharedSearch.inputMethodComposing
+        onActivated: widgetsLoader.item?.showOptions()
     }
 
     Shortcut {
@@ -92,27 +91,20 @@ PanelWindow {
     Shortcut {
         sequence: "Ctrl+Tab"
         enabled: root.visible && !viewer.active
-        onActivated: {
-            GlobalStates.commandPaletteTab = (root.currentTab + 1) % root.tabModel.length;
-        }
+        onActivated: root.cycleTab(1)
     }
 
     Shortcut {
         sequence: "Ctrl+Shift+Tab"
         enabled: root.visible && !viewer.active
-        onActivated: {
-            let prevIndex = root.currentTab - 1;
-            if (prevIndex < 0) {
-                prevIndex = root.tabModel.length - 1;
-            }
-            GlobalStates.commandPaletteTab = prevIndex;
-        }
+        onActivated: root.cycleTab(-1)
     }
 
     readonly property var searchPlaceholders: [
-        launcherFilesMode ? "Search files… (Tab for apps)" : "Search apps… (Tab for files)",
-        "Search clipboard…",
-        "Search settings & options…"
+        "Search apps",
+        "Search clipboard",
+        "Search files",
+        "Search settings"
     ]
 
     // Route the shared field's text to whichever tab is showing. Apps also mirrors
@@ -123,6 +115,7 @@ PanelWindow {
             GlobalStates.launcherSearchText = text;
             return;
         }
+        if (root.currentTab === 2) return; // Files binds directly to sharedSearch.
         if (item && item.searchText !== undefined) {
             item.searchText = text;
         }
@@ -132,8 +125,7 @@ PanelWindow {
     }
 
     function cycleTab(delta) {
-        const n = root.tabModel.length;
-        GlobalStates.commandPaletteTab = (root.currentTab + delta + n) % n;
+        root.selectSection((root.currentTab + delta + sections.length) % sections.length);
     }
 
     function currentTabItem() {
@@ -142,6 +134,8 @@ PanelWindow {
         if (root.currentTab === 1)
             return clipboardLoader.item;
         if (root.currentTab === 2)
+            return filesLoader.item;
+        if (root.currentTab === 3)
             return settingsLoader.item;
         return null;
     }
@@ -169,7 +163,11 @@ PanelWindow {
     }
 
     onVisibleChanged: {
-        if (!visible) viewer.reset();
+        if (!visible) {
+            sectionMenu.close();
+            viewer.reset();
+            widgetsLoader.item?.dismissOptions();
+        }
         GlobalStates.resetPaletteHover();
         if (visible) {
             focusCurrentTab();
@@ -180,19 +178,14 @@ PanelWindow {
             // Clearing the field also routes "" through applySearch, which resets the
             // active tab's own searchText and the launcher state it mirrors.
             sharedSearch.text = "";
-            if (widgetsLoader.item && widgetsLoader.item.filesMode) {
-                widgetsLoader.item.filesMode = false;
-            }
             GlobalStates.clearLauncherState();
         }
     }
 
     onCurrentTabChanged: {
+        sectionMenu.close();
         viewer.reset();
         sharedSearch.text = "";
-        if (widgetsLoader.item && widgetsLoader.item.filesMode) {
-            widgetsLoader.item.filesMode = false;
-        }
         if (visible) {
             focusCurrentTab();
             if (root.currentTab === 1 && clipboardLoader.item && typeof clipboardLoader.item.resetToTop === "function") {
@@ -218,7 +211,8 @@ PanelWindow {
             } else if (text === emojiPrefix || text === "emoji ") {
                 if (widgetsLoader.item)
                     widgetsLoader.item.clearSearch();
-                GlobalStates.commandPaletteTab = 2;
+                GlobalStates.commandPaletteVisible = false;
+                GlobalStates.emojiVisible = true;
             } else if (text === "settings " || text === "setting " || text === "config ") {
                 if (widgetsLoader.item)
                     widgetsLoader.item.clearSearch();
@@ -269,17 +263,14 @@ PanelWindow {
         onClicked: GlobalStates.commandPaletteVisible = false
     }
 
-    Rectangle {
+    UI.Surface {
         id: background
         enabled: !viewer.active
         opacity: root.exporting ? 0 : Math.max(0, 1 - viewer.progress * 2)
         anchors.centerIn: parent
-        width: Math.min(1000, parent.width - 48)
-        height: Math.min(650, parent.height - 48)
-        color: Colors.background
-        radius: Styling.radius(0)
-        border.width: 1
-        border.color: Colors.surfaceContainer
+        width: Math.min(1080, parent.width - 48)
+        height: Math.min(670, parent.height - 48)
+        border.color: Qt.alpha(UI.Design.ink, 0.11)
 
         MouseArea {
             anchors.fill: parent
@@ -288,310 +279,209 @@ PanelWindow {
 
         ColumnLayout {
             anchors.fill: parent
-            spacing: 0
+            anchors.margins: 20
+            spacing: UI.Design.inset
 
-            // One shared search field for every tab. Each tab keeps its own filtering
-            // logic, it just no longer draws its own input (see each tab's showSearch).
             RowLayout {
                 Layout.fillWidth: true
-                Layout.leftMargin: 20
-                Layout.rightMargin: 20
-                Layout.topMargin: 18
-                Layout.bottomMargin: 4
-                spacing: 13
+                spacing: 12
 
-                // The active tab's own glyph, so the field says what it is searching
-                Text {
-                    text: (root.currentTab === 0 && root.launcherFilesMode)
-                        ? Icons.folder
-                        : root.tabModel[root.currentTab].icon
-                    font.family: Icons.font
-                    font.pixelSize: 21
-                    color: Colors.outline
-                }
-
-                TextField {
-                    id: sharedSearch
-                    focus: true
-                    Layout.fillWidth: true
-                    background: null
-                    color: Colors.overBackground
-                    placeholderTextColor: Colors.outline
-                    font.family: Styling.defaultFont
-                    font.pixelSize: Styling.fontSize(9)
-                    placeholderText: root.searchPlaceholders[root.currentTab]
-                    text: ""
-
-                    onTextChanged: {
-                        GlobalStates.resetPaletteHover();
-                        root.applySearch(text);
-                    }
-
-                    Keys.onEscapePressed: GlobalStates.commandPaletteVisible = false
-
-                    Keys.onTabPressed: event => {
-                        if (root.currentTab === 0 && widgetsLoader.item && typeof widgetsLoader.item.toggleSearchMode === "function") {
-                            widgetsLoader.item.toggleSearchMode();
-                            event.accepted = true;
-                        } else {
-                            event.accepted = false;
+                UI.Pill {
+                    id: heading
+                    flat: true
+                    focusPolicy: Qt.NoFocus
+                    hint: root.sections[root.currentTab] + " · Switch section"
+                    implicitWidth: titleRow.implicitWidth + 16
+                    implicitHeight: titleRow.implicitHeight + 8
+                    Layout.leftMargin: -8
+                    contentItem: Row {
+                        id: titleRow
+                        leftPadding: 8
+                        spacing: UI.Design.gap
+                        UI.UiLabel {
+                            text: root.sections[root.currentTab]
+                            font.pixelSize: UI.Design.bodySize + 14
+                            font.weight: Font.Bold
+                            font.letterSpacing: 0.4
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        UI.Glyph {
+                            text: Icons.caretDown
+                            size: 16
+                            color: heading.hovered ? UI.Design.ink : UI.Design.secondary
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
+                    onClicked: {
+                        widgetsLoader.item?.dismissOptions();
+                        sectionMenu.open();
+                    }
 
-                    Keys.onBacktabPressed: event => {
-                        if (root.currentTab === 0 && widgetsLoader.item && typeof widgetsLoader.item.toggleSearchMode === "function") {
-                            widgetsLoader.item.toggleSearchMode();
-                            event.accepted = true;
-                        } else {
-                            event.accepted = false;
+                    Popup {
+                        id: sectionMenu
+                        y: heading.height + 4
+                        width: Math.max(200, sectionChoices.implicitWidth + 32)
+                        padding: 8
+                        focus: true
+                        modal: true
+                        dim: false
+                        onClosed: if (root.visible) root.focusCurrentTab()
+                        background: UI.Surface {
+                            inset: true
+                            border.color: Qt.alpha(UI.Design.ink, 0.12)
                         }
-                    }
-
-                    // Navigation keys belong to the active tab's list, not the text
-                    // cursor: forward them to whichever tab is showing.
-                    // Two conventions exist: the three original tabs re-emit their
-                    // hidden SearchInput's signals (navUp/navDown/navAccept), FilesTab
-                    // exposes selectPrevious/selectNext/activateCurrent. Try both.
-                    Keys.onUpPressed: event => {
-                        GlobalStates.resetPaletteHover();
-                        const t = root.currentTabItem();
-                        if (t && t.navUp)
-                            t.navUp();
-                        else if (t && typeof t.selectPrevious === "function")
-                            t.selectPrevious();
-                        event.accepted = true;
-                    }
-
-                    Keys.onDownPressed: event => {
-                        GlobalStates.resetPaletteHover();
-                        const t = root.currentTabItem();
-                        if (t && t.navDown)
-                            t.navDown();
-                        else if (t && typeof t.selectNext === "function")
-                            t.selectNext();
-                        event.accepted = true;
-                    }
-
-                    onAccepted: {
-                        const t = root.currentTabItem();
-                        if (t && t.navAccept)
-                            t.navAccept();
-                        else if (t && typeof t.activateCurrent === "function")
-                            t.activateCurrent();
-                    }
-
-                    // Bare arrows switch tabs only while nothing is typed, so they
-                    // never fight the text cursor once the user starts searching.
-                    Keys.onLeftPressed: event => {
-                        if (sharedSearch.text.length === 0) {
-                            root.cycleTab(-1);
-                            event.accepted = true;
-                        } else {
-                            event.accepted = false;
-                        }
-                    }
-
-                    Keys.onRightPressed: event => {
-                        if (sharedSearch.text.length === 0) {
-                            root.cycleTab(1);
-                            event.accepted = true;
-                        } else {
-                            event.accepted = false;
-                        }
-                    }
-                }
-
-                Rectangle {
-                    visible: root.currentTab === 0 && widgetsLoader.item !== null
-                    implicitWidth: modePillRow.implicitWidth + 18
-                    implicitHeight: 28
-                    radius: Styling.radius(-4)
-                    color: root.launcherFilesMode ? Colors.secondaryContainer : Colors.surfaceContainerLowest
-                    border.color: Colors.outline
-                    border.width: 1
-
-                    RowLayout {
-                        id: modePillRow
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Text {
-                            text: root.launcherFilesMode ? Icons.folder : Icons.apps
-                            font.family: Icons.font
-                            font.pixelSize: 14
-                            color: Colors.overBackground
-                        }
-
-                        Text {
-                            text: root.launcherFilesMode ? "Files" : "Apps"
-                            font.family: Styling.defaultFont
-                            font.pixelSize: Styling.fontSize(-1)
-                            font.weight: Font.DemiBold
-                            color: Colors.overBackground
-                        }
-
-                        Rectangle {
-                            implicitWidth: tabKeyText.implicitWidth + 8
-                            implicitHeight: 18
-                            radius: 3
-                            color: Colors.surfaceContainerHigh
-
-                            Text {
-                                id: tabKeyText
-                                anchors.centerIn: parent
-                                text: "Tab ⇄"
-                                font.family: Styling.defaultFont
-                                font.pixelSize: Styling.fontSize(-3)
-                                font.weight: Font.Medium
-                                color: Colors.outline
+                        contentItem: ColumnLayout {
+                            id: sectionChoices
+                            spacing: 4
+                            Repeater {
+                                model: root.sections
+                                UI.Pill {
+                                    id: choice
+                                    required property int index
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    text: modelData
+                                    flat: true
+                                    selected: index === root.currentTab
+                                    tint: Qt.alpha(UI.Design.accent, 0.16)
+                                    foreground: selected ? UI.Design.accent : UI.Design.ink
+                                    contentItem: RowLayout {
+                                        spacing: 10
+                                        UI.Glyph {
+                                            Layout.leftMargin: 12
+                                            text: [Icons.apps, Icons.clipboard, Icons.folder, Icons.gear][choice.index]
+                                            size: 17
+                                            color: choice.foreground
+                                        }
+                                        UI.UiLabel {
+                                            Layout.fillWidth: true
+                                            text: choice.text
+                                            color: choice.foreground
+                                        }
+                                    }
+                                    onClicked: root.selectSection(index)
+                                }
                             }
                         }
                     }
+                }
 
-                    MouseArea {
+                Item { Layout.fillWidth: true }
+
+                UI.Surface {
+                    inset: true
+                    Layout.preferredWidth: Math.min(340, background.width * 0.36)
+                    Layout.preferredHeight: 40
+                    radius: UI.Design.rowRadius
+
+                    UI.Glyph {
+                        text: Symbols.search
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        size: 18
+                        color: UI.Design.secondary
+                    }
+
+                    TextField {
+                        id: sharedSearch
+                        focus: true
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (widgetsLoader.item && typeof widgetsLoader.item.toggleSearchMode === "function") {
-                                widgetsLoader.item.toggleSearchMode();
-                                sharedSearch.forceActiveFocus();
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Mode chips: labeled and clickable, instead of an icon-only sidebar
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 20
-                Layout.rightMargin: 20
-                Layout.topMargin: 10
-                Layout.bottomMargin: 12
-                spacing: 8
-
-                Repeater {
-                    model: root.tabModel
-
-                    Rectangle {
-                        id: chip
-                        required property int index
-                        required property var modelData
-
-                        readonly property bool active: root.currentTab === chip.index
-
-                        implicitWidth: chipRow.implicitWidth + 26
-                        implicitHeight: 30
-                        radius: Styling.radius(-4)
-                        color: chip.active ? Colors.primary : Colors.surfaceContainerLowest
-
-                        Behavior on color {
-                            enabled: Config.animDuration > 0
-                            ColorAnimation {
-                                duration: Config.animDuration / 2
-                                easing.type: Easing.OutQuart
-                            }
-                        }
-
-                        RowLayout {
-                            id: chipRow
-                            anchors.centerIn: parent
-                            anchors.verticalCenterOffset: chipArea.pressed ? 1 : 0
-                            spacing: 7
-
-                            Text {
-                                text: chip.modelData.icon
-                                textFormat: Text.RichText
-                                font.family: Icons.font
-                                font.pixelSize: 14
-                                color: chip.active ? Colors.overPrimary : Colors.outline
-                            }
-
-                            Text {
-                                text: chip.modelData.name
-                                font.family: Styling.defaultFont
-                                font.pixelSize: Styling.fontSize(-1)
-                                font.weight: Font.DemiBold
-                                color: chip.active ? Colors.overPrimary : Colors.outline
-                            }
-                        }
-
-                        MouseArea {
-                            id: chipArea
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: GlobalStates.commandPaletteTab = chip.index
-                        }
-                    }
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                }
-
-                Text {
-                    text: sharedSearch.text.length ? "Alt + ← → switch tab" : "← → switch tab"
-                    font.family: Styling.defaultFont
-                    font.pixelSize: Styling.fontSize(-2)
-                    color: Colors.outlineVariant
-                }
-
-                Rectangle {
-                    implicitWidth: 22
-                    implicitHeight: 22
-                    radius: Styling.radius(-10)
-                    color: "transparent"
-                    border.width: 1
-                    border.color: settingsHeaderArea.containsMouse ? Colors.outline : Colors.surfaceContainer
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: Icons.gear
-                        font.family: Icons.font
-                        font.pixelSize: 12
-                        color: settingsHeaderArea.containsMouse ? Colors.overBackground : Colors.outlineVariant
-                    }
-
-                    MouseArea {
-                        id: settingsHeaderArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: GlobalStates.commandPaletteTab = (root.currentTab === 2 ? 0 : 2)
-                    }
-                }
-
-                Rectangle {
-                    implicitWidth: escLabel.implicitWidth + 14
-                    implicitHeight: 22
-                    radius: Styling.radius(-10)
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Colors.surfaceContainer
-
-                    Text {
-                        id: escLabel
-                        anchors.centerIn: parent
-                        text: "esc"
+                        anchors.leftMargin: 38
+                        anchors.rightMargin: 8
+                        background: null
+                        color: Colors.overBackground
+                        placeholderTextColor: Colors.outline
+                        leftPadding: 0
+                        selectionColor: Qt.alpha(UI.Design.accent, 0.35)
+                        selectedTextColor: UI.Design.ink
                         font.family: Styling.defaultFont
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.outlineVariant
+                        font.pixelSize: Styling.fontSize(1)
+                        placeholderText: root.searchPlaceholders[root.currentTab]
+                        text: ""
+
+                        onTextChanged: {
+                            GlobalStates.resetPaletteHover();
+                            root.applySearch(text);
+                        }
+
+                        Keys.onEscapePressed: {
+                            if (widgetsLoader.item?.optionsOpen) widgetsLoader.item.dismissOptions();
+                            else GlobalStates.commandPaletteVisible = false;
+                        }
+
+                        // Delegate result navigation while the search field retains focus.
+                        Keys.onUpPressed: event => {
+                            GlobalStates.resetPaletteHover();
+                            const t = root.currentTabItem();
+                            if (t && t.navUp)
+                                t.navUp();
+                            else if (t && typeof t.selectPrevious === "function")
+                                t.selectPrevious();
+                            event.accepted = true;
+                        }
+
+                        Keys.onDownPressed: event => {
+                            GlobalStates.resetPaletteHover();
+                            const t = root.currentTabItem();
+                            if (t && t.navDown)
+                                t.navDown();
+                            else if (t && typeof t.selectNext === "function")
+                                t.selectNext();
+                            event.accepted = true;
+                        }
+
+                        onAccepted: {
+                            const t = root.currentTabItem();
+                            if (t && t.navAccept)
+                                t.navAccept();
+                            else if (t && typeof t.activateCurrent === "function")
+                                t.activateCurrent();
+                        }
+
+                        // Keep cursor editing available while searching.
+                        Keys.onLeftPressed: event => {
+                            if (sharedSearch.text.length === 0) {
+                                GlobalStates.resetPaletteHover();
+                                if (root.currentTab === 0 && !root.listMode && widgetsLoader.item)
+                                    widgetsLoader.item.moveSelection(-1);
+                                else
+                                    root.cycleTab(-1);
+                                event.accepted = true;
+                            } else {
+                                event.accepted = false;
+                            }
+                        }
+
+                        Keys.onRightPressed: event => {
+                            if (sharedSearch.text.length === 0) {
+                                GlobalStates.resetPaletteHover();
+                                if (root.currentTab === 0 && !root.listMode && widgetsLoader.item)
+                                    widgetsLoader.item.moveSelection(1);
+                                else
+                                    root.cycleTab(1);
+                                event.accepted = true;
+                            } else {
+                                event.accepted = false;
+                            }
+                        }
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: GlobalStates.commandPaletteVisible = false
+                }
+
+                UI.Pill {
+                    visible: root.currentTab === 0 && widgetsLoader.item !== null
+                    id: layoutSwitch
+                    Layout.preferredWidth: 88
+                    glyph: root.listMode ? Icons.list : Icons.squaresFour
+                    text: root.listMode ? "List" : "Icons"
+                    hint: root.listMode ? "Switch to icons" : "Switch to list"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: {
+                        root.listMode = !root.listMode;
+                        sharedSearch.forceActiveFocus();
                     }
                 }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.leftMargin: 20
-                Layout.rightMargin: 20
-                Layout.preferredHeight: 1
-                color: Colors.surfaceContainer
             }
 
             // Tab content. Each tab loads on first use and then stays loaded, so
@@ -601,13 +491,13 @@ PanelWindow {
                 id: contentStack
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.margins: 12
                 currentIndex: root.currentTab
 
                 Loader {
                     id: widgetsLoader
                     active: root.currentTab === 0 || widgetsLoader.status === Loader.Ready
                     sourceComponent: WidgetsTab {
+                        listMode: root.listMode
                         leftPanelWidth: 0
                         showSearch: false
                     }
@@ -620,7 +510,7 @@ PanelWindow {
                     sourceComponent: ClipboardTab {
                         imageViewer: viewer
                         onPinRequested: image => root.pinImage(image)
-                        leftPanelWidth: 270
+                        leftPanelWidth: Math.max(244, Math.min(292, contentStack.width * 0.35))
                         showSearch: false
                         onBackspaceOnEmpty: GlobalStates.commandPaletteTab = 0
                         onRequestOpenItem: (itemId, items, currentContent, filePathGetter, urlChecker) => {
@@ -638,191 +528,29 @@ PanelWindow {
                 }
 
                 Loader {
+                    id: filesLoader
+                    active: root.visible && root.currentTab === 2
+                    sourceComponent: FilesTab {
+                        searchText: sharedSearch.text
+                    }
+                }
+
+                Loader {
                     id: settingsLoader
-                    active: root.currentTab === 2 || settingsLoader.status === Loader.Ready
+                    active: root.currentTab === 3 || settingsLoader.status === Loader.Ready
                     sourceComponent: SettingsTab {
                         showSearch: false
                     }
                     onLoaded: {
-                        if (root.currentTab === 2)
+                        if (root.currentTab === 3)
                             root.focusCurrentTab();
                     }
                 }
             }
 
-            // Contextual keyboard hints
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 38
-                color: Colors.surfaceContainerLowest
-                bottomLeftRadius: Styling.radius(0)
-                bottomRightRadius: Styling.radius(0)
-
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    height: 1
-                    color: Colors.surfaceContainer
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 20
-                    anchors.rightMargin: 20
-                    spacing: 18
-
-                    Repeater {
-                        model: root.tabHints[root.currentTab]
-
-                        RowLayout {
-                            id: hint
-                            required property var modelData
-                            spacing: 7
-
-                            Rectangle {
-                                implicitWidth: hintKey.implicitWidth + 12
-                                implicitHeight: 19
-                                radius: Styling.radius(-11)
-                                color: Colors.surfaceContainer
-
-                                Text {
-                                    id: hintKey
-                                    anchors.centerIn: parent
-                                    text: hint.modelData.key
-                                    font.family: Styling.defaultFont
-                                    font.pixelSize: Styling.fontSize(-2)
-                                    color: Colors.overBackground
-                                }
-                            }
-
-                            Text {
-                                text: hint.modelData.label
-                                font.family: Styling.defaultFont
-                                font.pixelSize: Styling.fontSize(-2)
-                                color: Colors.outline
-                            }
-                        }
-                    }
-
-                    Item {
-                        Layout.fillWidth: true
-                    }
-
-                    // Quick toggles live here rather than inside the Apps tab: the
-                    // footer is otherwise half empty, and they stay reachable from
-                    // every tab instead of only from Apps.
-                    RowLayout {
-                        spacing: 2
-
-                        ControlButton {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
-                            iconName: {
-                                if (!NetworkService.wifiEnabled)
-                                    return Icons.wifiOff;
-                                const strength = NetworkService.networkStrength;
-                                if (strength === 0)
-                                    return Icons.wifiHigh;
-                                if (strength < 25)
-                                    return Icons.wifiNone;
-                                if (strength < 50)
-                                    return Icons.wifiLow;
-                                if (strength < 75)
-                                    return Icons.wifiMedium;
-                                return Icons.wifiHigh;
-                            }
-                            isActive: NetworkService.wifiEnabled
-                            tooltipText: NetworkService.wifiEnabled ? "Wi-Fi: On" : "Wi-Fi: Off"
-                            onClicked: NetworkService.toggleWifi()
-                        }
-
-                        ControlButton {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
-                            iconName: {
-                                if (!BluetoothService.enabled)
-                                    return Icons.bluetoothOff;
-                                if (BluetoothService.connected)
-                                    return Icons.bluetoothConnected;
-                                return Icons.bluetooth;
-                            }
-                            isActive: BluetoothService.enabled
-                            tooltipText: {
-                                if (!BluetoothService.enabled)
-                                    return "Bluetooth: Off";
-                                if (BluetoothService.connected)
-                                    return "Bluetooth: Connected";
-                                return "Bluetooth: On";
-                            }
-                            onClicked: BluetoothService.toggle()
-                        }
-
-                        ControlButton {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
-                            iconName: Icons.nightLight
-                            isActive: NightLightService.active
-                            tooltipText: NightLightService.active ? "Night Light: On" : "Night Light: Off"
-                            onClicked: NightLightService.toggle()
-                        }
-
-                        ControlButton {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
-                            iconName: Icons.caffeine
-                            isActive: CaffeineService.inhibit
-                            tooltipText: CaffeineService.inhibit ? "Caffeine: On" : "Caffeine: Off"
-                            onClicked: CaffeineService.toggleInhibit()
-                        }
-
-                        ControlButton {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
-                            iconName: Icons.gameMode
-                            isActive: GameModeService.toggled
-                            tooltipText: GameModeService.toggled ? "Game Mode: On" : "Game Mode: Off"
-                            onClicked: GameModeService.toggle()
-                        }
-
-                        ControlButton {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
-                            iconName: {
-                                if (Audio.muted)
-                                    return Icons.speakerSlash;
-                                const vol = Audio.volume;
-                                if (vol < 0.01)
-                                    return Icons.speakerX;
-                                if (vol < 0.19)
-                                    return Icons.speakerNone;
-                                if (vol < 0.49)
-                                    return Icons.speakerLow;
-                                return Icons.speakerHigh;
-                            }
-                            isActive: !Audio.muted
-                            tooltipText: Audio.muted ? "Audio: Muted" : ("Audio: " + Math.round(Audio.volume * 100) + "%")
-                            onClicked: Audio.toggleMute()
-                        }
-
-                        Rectangle {
-                            Layout.preferredWidth: 1
-                            Layout.preferredHeight: 16
-                            Layout.leftMargin: 2
-                            Layout.rightMargin: 2
-                            color: Colors.surfaceContainer
-                        }
-
-                        ControlButton {
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 28
-                            iconName: Icons.gear
-                            isActive: root.currentTab === 2
-                            tooltipText: root.currentTab === 2 ? "Back to Apps" : "Settings"
-                            onClicked: GlobalStates.commandPaletteTab = (root.currentTab === 2 ? 0 : 2)
-                        }
-                    }
-                }
+            PaletteControls {
+                visible: root.currentTab === 0
+                Layout.alignment: Qt.AlignRight
             }
         }
     }

@@ -31,6 +31,18 @@ TestCase {
         Design.motion = 300;
         Design.bodySize = 14;
     }
+    function test_segments_preserve_search_focus() {
+        tabs.buttonFocus = Qt.NoFocus;
+        query.forceActiveFocus();
+        verify(tabs.active !== null);
+        compare((tabs.active as Pill).text, "All");
+        mouseClick(tabs, 145, 18);
+        compare((tabs.active as Pill).text, "Links");
+        verify(query.activeFocus);
+        tabs.current = 0;
+        tabs.buttonFocus = Qt.StrongFocus;
+    }
+
     function test_theme() {
         Design.bodySize = 18;
         compare(tabs.pixels, 17);

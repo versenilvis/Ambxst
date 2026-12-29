@@ -241,6 +241,7 @@ QtObject {
     readonly property string arrowsOutCardinal: ""
     readonly property string dotsThree: ""
     readonly property string dotsNine: ""
+    readonly property string squaresFour: Symbols.squaresFour
     readonly property string circleHalf: ""
 
     readonly property string circle: ""
