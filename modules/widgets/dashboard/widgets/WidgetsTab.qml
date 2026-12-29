@@ -780,15 +780,9 @@ Rectangle {
                                 Image {
                                     id: appIconImage
                                     anchors.fill: parent
-                                    source: "image://icon/" + appIcon
+                                    source: Icons.sourceFor(appIcon, isFile ? "text-x-generic" : "application-x-executable")
                                     fillMode: Image.PreserveAspectFit
                                     visible: !Config.tintIcons && status === Image.Ready
-                                    
-                                    onStatusChanged: {
-                                        if (status === Image.Error && !appIcon.startsWith("image-missing")) {
-                                            source = isFile ? "image://icon/text-x-generic" : "image://icon/image-missing";
-                                        }
-                                    }
                                 }
 
                                 Text {
@@ -807,14 +801,8 @@ Rectangle {
                                     sourceComponent: Tinted {
                                         sourceItem: Image {
                                             id: tintedAppIcon
-                                            source: "image://icon/" + appIcon
+                                            source: appIconImage.source
                                             fillMode: Image.PreserveAspectFit
-                                            
-                                            onStatusChanged: {
-                                                if (status === Image.Error) {
-                                                    source = "image://icon/image-missing";
-                                                }
-                                            }
                                         }
                                     }
                                 }

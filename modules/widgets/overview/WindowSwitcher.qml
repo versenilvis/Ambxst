@@ -117,7 +117,7 @@ PanelWindow {
                 required property var modelData
                 required property int index
                 readonly property bool selected: root.selected === index
-                readonly property string icon: Quickshell.iconPath(AppSearch.guessIcon(modelData.class), "image-missing")
+                readonly property string icon: Icons.sourceFor(AppSearch.guessIcon(modelData.class))
                 width: root.cardWidth
                 height: row.height
                 radius: Styling.radius(-2)

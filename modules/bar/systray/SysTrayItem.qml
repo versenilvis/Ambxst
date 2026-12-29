@@ -40,7 +40,7 @@ MouseArea {
         source: {
             const iconPath = root.item.icon.toString();
             if (iconPath.includes("spotify")) {
-                return Quickshell.iconPath("spotify-client");
+                return Icons.sourceFor("spotify-client", "spotify");
             }
             return root.item.icon;
         }

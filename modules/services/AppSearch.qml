@@ -8,44 +8,15 @@ import qs.modules.services
 Singleton {
     id: root
 
-    property var iconCache: ({})
-
-    function getCachedIcon(str) {
-        if (!str) return "image-missing";
-        if (iconCache[str]) return iconCache[str];
-
-        const result = guessIcon(str);
-        iconCache[str] = result;
-        return result;
-    }
-
     function iconExists(iconName) {
         return (Quickshell.iconPath(iconName, true).length > 0)
             && !iconName.includes("image-missing");
     }
 
-    // Validate icon and return fallback if needed
-    function validateIcon(iconName) {
-        if (!iconName || iconName.length === 0) {
-            return "image-missing";
-        }
-
-        // If it's an absolute path, check if file exists
-        if (iconName.startsWith("/")) {
-            // Use Quickshell.iconPath to check if the path is valid
-            const resolvedPath = Quickshell.iconPath(iconName, true);
-            if (resolvedPath.length === 0) {
-                return "image-missing";
-            }
-            return iconName;
-        }
-
-        // For icon names (not paths), check if they exist in the theme
-        if (iconExists(iconName)) {
-            return iconName;
-        }
-
-        return "image-missing";
+    // Keep desktop entry names and paths intact until the view resolves the theme.
+    function entryIcon(entry) {
+        const name = entry.icon || "application-x-executable";
+        return substitutions[name] || substitutions[entry.id] || name;
     }
 
     function findApp(appId) {
@@ -441,10 +412,6 @@ Singleton {
         for (let i = 0; i < entries.length; i++) {
             const entry = entries[i];
             if (!entry || !entry.name) continue;
-            let iconName = entry.icon || "application-x-executable";
-            if (substitutions[iconName]) iconName = substitutions[iconName];
-            else if (substitutions[entry.id]) iconName = substitutions[entry.id];
-            const validatedIcon = getCachedIcon(iconName);
             const cmdStr = (entry.command && entry.command.length > 0) ? entry.command.join(" ") : "";
             const nameLower = (entry.name || "").toLowerCase();
             const idLower = (entry.id || entry.name || "").toLowerCase();
@@ -456,7 +423,7 @@ Singleton {
             mapped.push({
                 id: entry.id || entry.name,
                 name: entry.name,
-                icon: validatedIcon,
+                icon: entryIcon(entry),
                 comment: entry.comment || "",
                 execString: cmdStr,
                 categories: entry.categories || [],
@@ -495,17 +462,6 @@ Singleton {
         function onAppSearchResultsReceived(data) {
             if (!data || data.length === 0) return;
             let mapped = data.map(app => {
-                let iconToUse = app.icon || "application-x-executable";
-                if (substitutions[iconToUse]) iconToUse = substitutions[iconToUse];
-                else if (substitutions[app.id]) iconToUse = substitutions[app.id];
-                if (iconCache[iconToUse]) {
-                    iconToUse = iconCache[iconToUse];
-                } else {
-                    let validated = validateIcon(iconToUse);
-                    iconCache[iconToUse] = validated;
-                    iconToUse = validated;
-                }
-
                 const nameLower = (app.name || "").toLowerCase();
                 const idLower = (app.id || "").toLowerCase();
                 const execLower = (app.exec || "").toLowerCase();
@@ -516,7 +472,7 @@ Singleton {
                 return {
                     id: app.id,
                     name: app.name,
-                    icon: iconToUse,
+                    icon: root.entryIcon(app),
                     comment: app.generic_name || "",
                     execString: app.exec,
                     categories: app.categories || [],

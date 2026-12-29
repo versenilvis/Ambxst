@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import qs.modules.theme
 
 Singleton {
     id: root
@@ -12,11 +13,11 @@ Singleton {
     property int codexTasks: 0
     property double lastCodexCompletion: 0
     property string codexStatus: "Thinking"
-    readonly property string codexIcon: Quickshell.iconPath("codex-desktop", "utilities-terminal")
+    readonly property string codexIcon: Icons.sourceFor("codex-desktop", "utilities-terminal")
 
     property int antigravityTasks: 0
     property string antigravityStatus: "Thinking"
-    readonly property string antigravityIcon: Quickshell.iconPath("antigravity-ide", "utilities-terminal")
+    readonly property string antigravityIcon: Icons.sourceFor("antigravity-ide", "utilities-terminal")
 
     function focusCodex() {
         const window = ToplevelManager.toplevels.values.find(t => t.appId === "codex-desktop");

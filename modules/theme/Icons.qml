@@ -1,8 +1,35 @@
 pragma Singleton
 
 import QtQuick
+import Quickshell
 
 QtObject {
+    // The icon provider paints a checkerboard on a miss, even with Image.Ready.
+    function sourceFor(value, fallback = "application-x-executable") {
+        const raw = String(value || "").trim();
+        if (raw.startsWith("/")) return "file://" + raw;
+        if (/^(file:|https?:|data:image\/|qrc:|image:\/\/(?!icon\/))/.test(raw))
+            return raw;
+
+        const name = raw.replace(/^(image:\/\/icon\/)+/, "").split("?")[0];
+        const aliases = {
+            chatgpt: "codex-desktop",
+            codex: "codex-desktop",
+            antigravity: "antigravity-ide",
+            "io.github.lgse.strata.filechooser": "io.github.lgse.Strata"
+        };
+        if (name && name !== "image-missing") {
+            const icon = Quickshell.iconPath(name, true);
+            if (icon) return icon;
+            const alias = aliases[name.toLowerCase()];
+            if (alias) {
+                const alternate = Quickshell.iconPath(alias, true);
+                if (alternate) return alternate;
+            }
+        }
+        return fallback ? Quickshell.iconPath(fallback, true) : "";
+    }
+
     // Icon font
     readonly property string font: "Phosphor-Bold"
     readonly property string fontFill: "Phosphor-Fill"

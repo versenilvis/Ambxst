@@ -215,15 +215,7 @@ Item {
                             id: groupSmallAppIcon
                             Layout.preferredWidth: 16
                             Layout.preferredHeight: 16
-                            source: {
-                                if (notificationGroup && notificationGroup.appIcon !== "") {
-                                    let cleanIcon = notificationGroup.appIcon;
-                                    let qIdx = cleanIcon.indexOf('?');
-                                    if (qIdx !== -1) cleanIcon = cleanIcon.substring(0, qIdx);
-                                    return "image://icon/" + cleanIcon;
-                                }
-                                return "";
-                            }
+                            source: Icons.sourceFor(notificationGroup?.appIcon, "")
                             fillMode: Image.PreserveAspectFit
                             smooth: true
                             visible: notificationGroup && notificationGroup.appIcon !== "" && root.validNotifications.some(n => n.image !== "")

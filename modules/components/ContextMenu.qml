@@ -211,12 +211,7 @@ PanelWindow {
                                     iconToUse = entry.icon;
                                     useImageIcon = false;
                                 } else if (menu.isImageIcon(entry.icon)) {
-                                    // wrap theme icon names into image://icon/ so Qt Image can resolve them
-                                    let ic = entry.icon;
-                                    if (!ic.includes("/") && !ic.includes(".") && !ic.startsWith("http")) {
-                                        ic = "image://icon/" + ic;
-                                    }
-                                    iconToUse = ic;
+                                    iconToUse = Icons.sourceFor(entry.icon);
                                     useImageIcon = true;
                                 }
                             }

@@ -97,14 +97,7 @@ Button {
                     Image {
                         id: appIcon
                         anchors.fill: parent
-                        source: {
-                            const name = appIconContainer.iconName;
-                            if (!name || name.length === 0) return "image://icon/application-x-executable";
-                            if (name.startsWith("/") || name.startsWith("file://") || name.startsWith("image://")) {
-                                return name.startsWith("/") ? ("file://" + name) : name;
-                            }
-                            return "image://icon/" + name;
-                        }
+                        source: Icons.sourceFor(appIconContainer.iconName)
                         sourceSize.width: root.iconSize * 2
                         sourceSize.height: root.iconSize * 2
                         fillMode: Image.PreserveAspectFit

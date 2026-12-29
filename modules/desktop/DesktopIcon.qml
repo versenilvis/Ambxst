@@ -166,14 +166,14 @@ Item {
                 source: {
                     if (root.itemType === "folder") {
                         let lower = root.itemName.toLowerCase();
-                        if (lower === "downloads" || lower === "download") return "image://icon/folder-download";
-                        if (lower === "documents" || lower === "document") return "image://icon/folder-documents";
-                        if (lower === "pictures" || lower === "photos" || lower === "images") return "image://icon/folder-pictures";
-                        if (lower === "music" || lower === "songs") return "image://icon/folder-music";
-                        if (lower === "videos" || lower === "video" || lower === "movies") return "image://icon/folder-videos";
-                        return "image://icon/folder";
+                        if (lower === "downloads" || lower === "download") return Icons.sourceFor("folder-download", "folder");
+                        if (lower === "documents" || lower === "document") return Icons.sourceFor("folder-documents", "folder");
+                        if (lower === "pictures" || lower === "photos" || lower === "images") return Icons.sourceFor("folder-pictures", "folder");
+                        if (lower === "music" || lower === "songs") return Icons.sourceFor("folder-music", "folder");
+                        if (lower === "videos" || lower === "video" || lower === "movies") return Icons.sourceFor("folder-videos", "folder");
+                        return Icons.sourceFor("folder", "folder");
                     }
-                    return "image://icon/" + root.itemIcon;
+                    return Icons.sourceFor(root.itemIcon, "");
                 }
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true

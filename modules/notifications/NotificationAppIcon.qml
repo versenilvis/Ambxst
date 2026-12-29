@@ -27,25 +27,8 @@ ClippingRectangle {
     radius: Styling.radius(-8)
     color: "transparent"
 
-    function getIconSource(iconName) {
-        if (!iconName) return "";
-        if (iconName.startsWith("data:image/")) return iconName;
-        if (iconName.includes("/tmp/") || iconName.includes("qsimage/")) return "";
-        
-        // Strip any query parameters like ?fallback=... which break Quickshell icon resolution
-        let cleanIcon = iconName;
-        let queryIdx = cleanIcon.indexOf('?');
-        if (queryIdx !== -1) {
-            cleanIcon = cleanIcon.substring(0, queryIdx);
-        }
-        
-        if (cleanIcon.startsWith("http://") || cleanIcon.startsWith("https://")) return cleanIcon;
-        if (cleanIcon.startsWith("file://")) return cleanIcon;
-        if (cleanIcon.startsWith("/")) return "file://" + cleanIcon;
-        
-        // Quickshell uses fallback internally, so we just provide the clean name
-        return "image://icon/" + cleanIcon;
-    }
+    readonly property string iconSource: Icons.sourceFor(appIcon, "")
+    onImageChanged: usingAppIconFallback = false
 
     Rectangle {
         anchors.fill: parent
@@ -53,7 +36,7 @@ ClippingRectangle {
         border.width: root.urgency == NotificationUrgency.Critical ? 2 : 0
         border.color: root.urgency == NotificationUrgency.Critical ? Colors.criticalRed : "transparent"
         radius: root.radius
-        visible: root.image == "" && root.appIcon == ""
+        visible: mainImage.status === Image.Null || mainImage.status === Image.Error
 
         Text {
             anchors.centerIn: parent
@@ -93,7 +76,7 @@ ClippingRectangle {
                 return root.image;
             }
             if (root.appIcon) {
-                return root.getIconSource(root.appIcon);
+                return root.iconSource;
             }
             return "";
         }
@@ -107,7 +90,7 @@ ClippingRectangle {
     // App icon overlay badge when showing notification image
     ClippingRectangle {
         id: overlayBadge
-        visible: root.image != "" && !root.usingAppIconFallback && root.appIcon != ""
+        visible: root.image != "" && !root.usingAppIconFallback && root.iconSource !== ""
         anchors.bottom: parent.bottom
         anchors.right: parent.right
         width: root.smallAppIconSize
@@ -116,7 +99,7 @@ ClippingRectangle {
 
         Image {
             anchors.fill: parent
-            source: root.getIconSource(root.appIcon)
+            source: root.iconSource
             fillMode: Image.PreserveAspectCrop
             smooth: true
         }
