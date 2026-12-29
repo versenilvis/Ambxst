@@ -1,8 +1,8 @@
 import QtQuick
-import qs.modules.components
-import qs.modules.services
-import qs.modules.theme
+import Quickshell
 import Quickshell.Io
+import qs.modules.components
+import qs.modules.theme
 
 ActionGrid {
     id: root
@@ -15,16 +15,34 @@ ActionGrid {
     spacing: 8
 
     Process {
-        id: actionProcess
-        running: false
+        id: windowsRestart
+        command: ["bash", Quickshell.shellDir + "/scripts/restart-windows.sh"]
     }
 
     Component.onCompleted: {
         root.forceActiveFocus();
     }
 
+    Component {
+        id: windowsLogo
+
+        Grid {
+            id: windowsMark
+            columns: 2
+            spacing: 2
+            Repeater {
+                model: 4
+                Rectangle {
+                    width: Math.round(root.iconSize * 0.35)
+                    height: width
+                    color: windowsMark.parent.iconColor
+                }
+            }
+        }
+    }
+
     actions: [
-                {
+        {
             icon: Icons.shutdown,
             tooltip: "Power Off",
             command: "systemctl poweroff"
@@ -54,15 +72,18 @@ ActionGrid {
             tooltip: "Reboot",
             command: "systemctl reboot"
         },
+        {
+            iconComponent: windowsLogo,
+            tooltip: "Restart to Windows",
+            restartWindows: true,
+            enabled: !windowsRestart.running
+        }
     ]
 
     onActionTriggered: action => {
-        console.log("Action triggered:", action.command);
-        if (action.command) {
-            actionProcess.command = ["/bin/bash", "-c", action.command];
-            console.log("Starting process with command:", actionProcess.command);
-            actionProcess.running = true;
-        }
+        // ActionGrid already runs the standard power commands.
+        if (action.restartWindows && !windowsRestart.running)
+            windowsRestart.running = true;
         root.itemSelected();
     }
 }

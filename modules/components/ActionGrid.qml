@@ -247,6 +247,7 @@ FocusScope {
 
                     Button {
                         id: actionButton
+                        Accessible.name: modelData.tooltip || modelData.text || ""
                         anchors.fill: parent
                         visible: !delegateWrapper.isSeparator
                         enabled: !delegateWrapper.isSeparator && (modelData.enabled !== undefined ? modelData.enabled : true)
@@ -342,6 +343,11 @@ FocusScope {
                                     width: root.buttonWidth
                                     height: parent.height
                                     anchors.left: parent.left
+                                    Loader {
+                                        anchors.centerIn: parent
+                                        readonly property color iconColor: parent.color
+                                        sourceComponent: modelData.iconComponent || null
+                                    }
                                     text: modelData.icon || ""
                                     textFormat: Text.RichText
                                     font.family: Icons.font
