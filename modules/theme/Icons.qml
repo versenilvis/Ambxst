@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import "../design/Symbols.js" as Symbols
 
 QtObject {
     // The icon provider paints a checkerboard on a miss, even with Image.Ready.
@@ -31,8 +32,8 @@ QtObject {
     }
 
     // Icon font
-    readonly property string font: "Phosphor-Bold"
-    readonly property string fontFill: "Phosphor-Fill"
+    readonly property string font: Symbols.bold
+    readonly property string fontFill: Symbols.fill
 
     // Overview button
     readonly property string overview: ""
@@ -52,8 +53,8 @@ QtObject {
     readonly property string hibernate: ""
 
     // Caret
-    readonly property string caretLeft: ""
-    readonly property string caretRight: ""
+    readonly property string caretLeft: Symbols.caretLeft
+    readonly property string caretRight: Symbols.caretRight
     readonly property string caretUp: ""
     readonly property string caretDown: ""
 
@@ -70,15 +71,15 @@ QtObject {
     // Dashboard
     readonly property string widgets: ""
     readonly property string kanban: ""
-    readonly property string apps: ""
-    readonly property string terminal: ""
+    readonly property string apps: Symbols.apps
+    readonly property string terminal: Symbols.terminal
     readonly property string terminalWindow: ""
-    readonly property string clipboard: ""
+    readonly property string clipboard: Symbols.clipboard
     readonly property string emoji: ""
     readonly property string shortcut: ""
     readonly property string launch: ""
-    readonly property string pin: ""
-    readonly property string unpin: ""
+    readonly property string pin: Symbols.pin
+    readonly property string unpin: Symbols.unpin
     readonly property string popOpen: ""
     readonly property string hand: ""
     readonly property string handGrab: ""
@@ -91,7 +92,7 @@ QtObject {
     readonly property string hdd: ""
     readonly property string temperature: ""
     readonly property string at: ""
-    readonly property string gear: ""
+    readonly property string gear: Symbols.gear
     readonly property string glassMinus: ""
     readonly property string glassPlus: ""
     readonly property string circuitry: ""
@@ -102,11 +103,11 @@ QtObject {
     readonly property string wifiNone: ""
     readonly property string wifiLow: ""
     readonly property string wifiMedium: ""
-    readonly property string wifiHigh: ""
+    readonly property string wifiHigh: Symbols.wifiHigh
     readonly property string wifiX: ""
 
     // Bluetooth
-    readonly property string bluetooth: ""
+    readonly property string bluetooth: Symbols.bluetooth
     readonly property string bluetoothConnected: ""
     readonly property string bluetoothOff: ""
     readonly property string bluetoothX: ""
@@ -129,18 +130,18 @@ QtObject {
     readonly property string recordings: ""
 
     // Notifications
-    readonly property string bell: ""
-    readonly property string bellRinging: ""
+    readonly property string bell: Symbols.bell
+    readonly property string bellRinging: Symbols.bellRinging
     readonly property string bellSlash: ""
     readonly property string bellZ: ""
 
     // Player
-    readonly property string play: ""
-    readonly property string pause: ""
-    readonly property string stop: ""
+    readonly property string play: Symbols.play
+    readonly property string pause: Symbols.pause
+    readonly property string stop: Symbols.stop
     readonly property string previous: ""
-    readonly property string rewind: ""
-    readonly property string forward: ""
+    readonly property string rewind: Symbols.rewind
+    readonly property string forward: Symbols.forward
     readonly property string next: ""
     readonly property string shuffle: ""
     readonly property string repeat: ""
@@ -154,7 +155,7 @@ QtObject {
 
     // Clock
     readonly property string calendar: "\ue108"
-    readonly property string clock: ""
+    readonly property string clock: Symbols.clock
     readonly property string alarm: ""
     readonly property string timer: ""
 
@@ -163,10 +164,10 @@ QtObject {
     readonly property string speakerX: ""
     readonly property string speakerNone: ""
     readonly property string speakerLow: ""
-    readonly property string speakerHigh: ""
+    readonly property string speakerHigh: Symbols.speakerHigh
 
-    readonly property string mic: ""
-    readonly property string micSlash: ""
+    readonly property string mic: Symbols.mic
+    readonly property string micSlash: Symbols.micSlash
 
     // Battery
     readonly property string lightning: ""
@@ -179,26 +180,26 @@ QtObject {
     readonly property string performance: ""
 
     // Keyboard
-    readonly property string keyboard: ""
+    readonly property string keyboard: Symbols.keyboard
     readonly property string backspace: ""
     readonly property string enter: ""
     readonly property string shift: ""
     readonly property string arrowUp: ""
     readonly property string arrowDown: ""
     readonly property string arrowLeft: ""
-    readonly property string arrowRight: ""
+    readonly property string arrowRight: Symbols.arrowRight
 
     // Misc
-    readonly property string accept: ""
-    readonly property string cancel: ""
+    readonly property string accept: Symbols.accept
+    readonly property string cancel: Symbols.cancel
     readonly property string plus: ""
     readonly property string minus: ""
     readonly property string alert: ""
     readonly property string edit: ""
     readonly property string trash: ""
     readonly property string clip: ""
-    readonly property string copy: ""
-    readonly property string image: ""
+    readonly property string copy: Symbols.copy
+    readonly property string image: Symbols.image
     readonly property string broom: ""
     readonly property string xeyes: ""
     readonly property string seal: ""
@@ -206,25 +207,25 @@ QtObject {
     readonly property string help: ""
     readonly property string sun: ""
     readonly property string sunDim: ""
-    readonly property string moon: ""
+    readonly property string moon: Symbols.moon
     readonly property string user: ""
     readonly property string spinnerGap: ""
     readonly property string circleNotch: ""
-    readonly property string file: ""
+    readonly property string file: Symbols.file
     readonly property string note: ""
     readonly property string notepad: ""
-    readonly property string link: ""
-    readonly property string globe: ""
-    readonly property string folder: ""
+    readonly property string link: Symbols.link
+    readonly property string globe: Symbols.globe
+    readonly property string folder: Symbols.folder
     readonly property string cactus: ""
     readonly property string countdown: ""
     readonly property string sync: ""
     readonly property string cube: ""
     readonly property string picker: ""
-    readonly property string textT: ""
+    readonly property string textT: Symbols.textT
     readonly property string qrCode: ""
-    readonly property string webcam: ""
-    readonly property string webcamSlash: ""
+    readonly property string webcam: Symbols.webcam
+    readonly property string webcamSlash: Symbols.webcamSlash
     readonly property string flipX: ""
     readonly property string crop: ""
     readonly property string arrowsOut: ""
@@ -234,8 +235,8 @@ QtObject {
     readonly property string alignJustify: ""
     readonly property string markdown: ""
     readonly property string faders: ""
-    readonly property string paintBrush: ""
-    readonly property string arrowCounterClockwise: ""
+    readonly property string paintBrush: Symbols.paintBrush
+    readonly property string arrowCounterClockwise: Symbols.arrowCounterClockwise
     readonly property string arrowFatLinesDown: ""
     readonly property string arrowsOutCardinal: ""
     readonly property string dotsThree: ""
@@ -246,13 +247,13 @@ QtObject {
     readonly property string range: ""
     readonly property string cursor: ""
 
-    readonly property string headphones: ""
-    readonly property string mouse: ""
+    readonly property string headphones: Symbols.headphones
+    readonly property string mouse: Symbols.mouse
     readonly property string phone: ""
     readonly property string watch: ""
     readonly property string gamepad: ""
     readonly property string printer: ""
-    readonly property string camera: ""
+    readonly property string camera: Symbols.camera
     readonly property string speaker: ""
 
     readonly property string batteryFull: ""
@@ -260,7 +261,7 @@ QtObject {
     readonly property string batteryMedium: ""
     readonly property string batteryLow: ""
     readonly property string batteryEmpty: ""
-    readonly property string batteryCharging: ""
+    readonly property string batteryCharging: Symbols.batteryCharging
 
     readonly property string waveform: ""
     readonly property string sparkle: ""

@@ -1,8 +1,8 @@
 # Ambxst Agent Guide
 - **Run desktop**: `qs -p shell.qml` (requires QuickShell/Qt environment)
 - **Single component check**: launch `qs -p modules/widgets/dashboard/Dashboard.qml` for targeted smoke tests
-- **Tests**: no automated suite; rely on manual QA focused on touched flows
-- **Lint**: none configured; keep QML formatting consistent with Qt Creator defaults
+- **UI tests**: run the Qt 6 tests in [DESIGN.md](DESIGN.md#review) and manually check touched desktop flows
+- **Lint**: use Qt 6 qmllint with the shared qmldir as shown in DESIGN.md
 - **Dependencies**: avoid package installs unless user approves; expect local QuickShell toolchain
 - **Imports**: order as QtQuick → Quickshell → `qs.modules.*` → project modules → config singletons
 - **Pragmas**: use `pragma Singleton` for globals and `pragma ComponentBehavior: Bound` to stabilize bindings
@@ -86,6 +86,21 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+
+## Shared UI rules
+
+- Before designing or changing a view, read [DESIGN.md](DESIGN.md) and inspect its closest
+  reference. Preserve the Pomodoro, calendar overview and desktop battery layouts.
+- Check `modules/design` and `modules/components` first. Use the shared primitives and
+  tokens. Keep service state, data mapping and side effects in the owning feature.
+- Preserve custom SVGs, specialized glyphs and app logos. Use Phosphor for uncovered
+  actions. Register shared symbols in `modules/design/Symbols.js`. Avoid raw glyphs in views.
+- Use solid surfaces, restrained accents, readable type and reversible interaction.
+  Monochrome is optional. Avoid Liquid Glass and blanket scale or fade effects.
+- Keep previews in `playground` on sample data. Import the real components through
+  `playground/design`. A preview alone does not authorize replacing a production layout.
+- For shared control changes, add or update a focused test in `playground/tests`. Run the
+  review commands in DESIGN.md. Check the affected desktop flows after a shell reload.
 
 ## Notch design and interaction
 

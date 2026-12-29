@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "design"
+import "design/Symbols.js" as Symbols
 
 Rectangle {
     id: card
@@ -23,7 +25,7 @@ Rectangle {
 
     implicitWidth: 440
     implicitHeight: 220
-    color: journal ? "#0d0d13" : "#050506"
+    color: journal ? "#0c0c0c" : "#000000"
     radius: journal ? 20 : 30
     Timer {
         running: card.playing && card.visible
@@ -33,7 +35,7 @@ Rectangle {
             if (++card.seconds >= card.duration) card.skip(1);
         }
     }
-    Dial {
+    ProgressRing {
         visible: card.orbit
         x: 20; y: 26
         width: 168
@@ -47,28 +49,29 @@ Rectangle {
         width: card.orbit ? 144 : card.journal ? 84 : 66
         height: width
         round: card.orbit
+        mono: card.tint === Qt.rgba(1, 1, 1, 1)
         track: card.track
     }
     Column {
         x: cover.x + cover.width + (card.orbit ? 40 : 16)
         y: card.orbit ? 37 : card.journal ? 26 : 29
         spacing: 4
-        Label {
+        UiLabel {
             visible: card.journal
             color: card.tint
             font.pixelSize: 11
-            font.weight: Font.Bold
+            font.weight: Font.DemiBold
             font.letterSpacing: 1.3
             text: "NOW PLAYING"
         }
-        Label {
+        UiLabel {
             text: ["Afterglow", "Night Drive", "Open Water"][card.track]
             font.pixelSize: card.journal ? 21 : 24
-            font.weight: Font.Bold
+            font.weight: Font.DemiBold
         }
-        Label {
+        UiLabel {
             text: ["June Atlas", "Luca Vale", "Mira Lane"][card.track]
-            color: "#aaaab4"
+            color: "#aaaaaa"
             font.pixelSize: 16
         }
     }
@@ -78,17 +81,17 @@ Rectangle {
         y: card.orbit ? 98 : card.journal ? 114 : 97
         height: card.styleId === 0 ? 42 : 30
         width: card.width - x - 22
-        Label {
+        UiLabel {
             height: parent.height
-            color: "#c6c6cc"
+            color: "#c6c6c6"
             text: card.stamp(card.seconds)
             font.features: ({"tnum": 1})
             font.pixelSize: 13
         }
-        Label {
+        UiLabel {
             height: parent.height
             anchors.right: parent.right
-            color: "#c6c6cc"
+            color: "#c6c6c6"
             text: "−" + card.stamp(card.duration - card.seconds)
             font.features: ({"tnum": 1})
             font.pixelSize: 13
@@ -103,7 +106,7 @@ Rectangle {
                 width: parent.width
                 height: scrub.containsMouse ? 9 : 6
                 radius: 5
-                color: "#29292e"
+                color: "#292929"
                 Rectangle { width: parent.width * card.ratio; height: parent.height; radius: 5; color: card.tint }
             }
             Repeater {
@@ -115,7 +118,7 @@ Rectangle {
                     width: 3
                     height: 6 + 26 * Math.abs(Math.sin(index * 0.27) * Math.cos(index * 2.4))
                     radius: 2
-                    color: index / 60 <= card.ratio ? card.tint : "#444448"
+                    color: index / 60 <= card.ratio ? card.tint : "#444444"
                 }
             }
             MouseArea {
@@ -137,7 +140,7 @@ Rectangle {
         y: card.orbit ? 138 : card.journal ? 151 : 150
         width: card.width - x - (card.journal ? 16 : 22)
         height: 54
-        color: card.journal ? "#1a1a20" : "transparent"
+        color: card.journal && !cover.mono ? "#191919" : "transparent"
         radius: 16
         Row {
             anchors.centerIn: parent
@@ -146,15 +149,15 @@ Rectangle {
                 model: 3
                 Pill {
                     required property int index
-                    text: ["", card.playing ? "" : "", ""][index]
+                    text: [Symbols.rewind, card.playing ? Symbols.pause : Symbols.play, Symbols.forward][index]
                     hint: ["Previous", card.playing ? "Pause" : "Play", "Next"][index]
                     symbol: true
                     filled: true
                     flat: true
                     height: 46
-                    pixels: index === 1 ? 25 : 27
+                    pixels: index === 1 ? (cover.mono ? 34 : 25) : 27
                     tint: card.tint
-                    selected: index === 1 && !card.journal
+                    selected: index === 1 && !card.journal && !cover.mono
                     onClicked: {
                         if (index === 1) card.playing = !card.playing;
                         else card.skip(index - 1);

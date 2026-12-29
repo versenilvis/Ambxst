@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "design"
 
 Column {
     id: root
@@ -14,15 +15,15 @@ Column {
     Item {
         width: parent.width
         height: 50
-        Label {
+        UiLabel {
             text: root.title
             font.pixelSize: 21
-            font.weight: Font.Bold
+            font.weight: Font.DemiBold
         }
-        Label {
+        UiLabel {
             y: 30
             text: ["Type & timeline", "Grouped surfaces", "Circular progress"][root.styleId]
-            color: "#a7a7b4"
+            color: "#a7a7a7"
             font.pixelSize: 13
         }
         Pill {

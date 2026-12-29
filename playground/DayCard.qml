@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "design"
+import "design/Symbols.js" as Symbols
 
 Rectangle {
     id: card
@@ -19,34 +21,29 @@ Rectangle {
     implicitWidth: 440
     implicitHeight: 248
     radius: journal ? 20 : 30
-    color: journal ? "#0d0d13" : "#050506"
+    color: journal ? "#0c0c0c" : "#000000"
 
-    Label {
+    UiLabel {
         x: 22
         y: 21
         text: card.orbit ? "TUE 29 DEC" : "Tuesday, Dec 29"
         font.pixelSize: card.orbit ? 13 : 16
-        font.weight: Font.Bold
-        color: card.orbit ? card.tint : "#efeff4"
+        font.weight: Font.DemiBold
+        color: card.orbit ? card.tint : "#efefef"
     }
-    Row {
+    Segments {
         anchors.right: parent.right
-        anchors.rightMargin: 18
-        y: 15
-        spacing: 4
-        Repeater {
-            model: ["Event", "Note"]
-            Pill {
-                required property int index
-                required property string modelData
-                text: modelData
-                height: 30
-                pixels: 13
-                tint: card.tint
-                selected: card.event === (index === 0)
-                onClicked: card.event = index === 0
-            }
-        }
+        anchors.rightMargin: 15
+        y: 12
+        height: 36
+        cell: 65
+        labels: ["Event", "Note"]
+        current: card.event ? 0 : 1
+        color: "#1d1d1d"
+        selection: card.tint
+        selectedInk: "#090909"
+        inactiveInk: Design.ink
+        onChosen: index => card.event = index === 0
     }
     Rectangle {
         visible: card.journal
@@ -54,22 +51,22 @@ Rectangle {
         y: 60
         width: parent.width - 32
         height: 114
-        color: "#19191f"
+        color: "#191919"
         radius: 15
         Rectangle { x: 13; y: 16; width: 4; height: 82; radius: 2; color: card.tint }
     }
-    Dial {
+    ProgressRing {
         visible: card.orbit
         x: 18
         y: 65
         width: 114
         progress: card.event ? (card.minutes % 720 || 720) / 720 : 1
         tint: card.tint
-        Label {
+        UiLabel {
             anchors.centerIn: parent
             text: card.event ? card.time : "29"
             font.pixelSize: card.event ? 25 : 40
-            font.weight: Font.Bold
+            font.weight: Font.DemiBold
             font.features: ({"tnum": 1})
         }
         MouseArea {
@@ -89,16 +86,16 @@ Rectangle {
             id: heading
             width: parent.width
             text: "Design review"
-            font.family: "Inter"
+            font.family: Design.displayFont
             font.pixelSize: card.journal ? 21 : card.orbit ? 23 : 30
-            font.weight: Font.Bold
+            font.weight: Font.DemiBold
             color: "#fafafa"
             selectionColor: card.tint
             selectedTextColor: "black"
             Accessible.name: "Title"
             clip: true
             onAccepted: body.forceActiveFocus()
-            Label { visible: !heading.text; text: "Title"; color: "#aaaab2" }
+            UiLabel { visible: !heading.text; text: "Title"; color: "#aaaaaa" }
         }
         TextEdit {
             id: body
@@ -106,21 +103,21 @@ Rectangle {
             height: 46
             clip: true
             text: "Review the new player and refine the controls before Friday."
-            font.family: "Inter"
+            font.family: Design.bodyFont
             font.pixelSize: 15
-            color: "#b0b0ba"
+            color: "#b0b0b0"
             wrapMode: Text.Wrap
             selectionColor: card.tint
             selectedTextColor: "black"
             Accessible.name: "Notes"
-            Label { visible: !body.text; text: "Add details"; color: "#aaaab2" }
+            UiLabel { visible: !body.text; text: "Add details"; color: "#aaaaaa" }
         }
     }
     Rectangle {
         visible: card.styleId === 0
         x: 22; y: 171
         width: parent.width - 44; height: 1
-        color: "#252528"
+        color: "#252525"
     }
     Row {
         x: 18; y: 190
@@ -145,20 +142,24 @@ Rectangle {
             visible: card.event && !card.orbit
             hint: "Advance by 15 minutes"
             text: card.time
+            flat: true
+            glyph: Symbols.clock
             onClicked: card.minutes = (card.minutes + 15) % 1440
         }
         Pill {
             visible: card.event
             hint: "Reminder"
+            glyph: card.lead ? Symbols.bellRinging : Symbols.bell
+            flat: true
             text: card.lead ? card.lead + " min before" : "Remind me"
             selected: card.lead > 0
             tint: card.tint
             onClicked: card.lead = [5, 15, 30, 0][[0, 5, 15, 30].indexOf(card.lead)]
         }
-        Label {
+        UiLabel {
             visible: !card.event
             height: 36
-            color: "#a5a5ae"
+            color: "#a5a5a5"
             text: "All-day note"
         }
     }

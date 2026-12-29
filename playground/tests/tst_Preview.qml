@@ -18,7 +18,10 @@ TestCase {
         PlayerCard { id: media; styleId: day.styleId; tint: day.tint }
     }
     function test_interaction_data() {
-        return [{tag: "Focus", key: 0, tint: "#eacf73"},
+        return [{tag: "FocusMono", key: 0, tint: "#ffffff"},
+                {tag: "JournalMono", key: 1, tint: "#ffffff"},
+                {tag: "OrbitMono", key: 2, tint: "#ffffff"},
+                {tag: "Focus", key: 0, tint: "#eacf73"},
                 {tag: "Journal", key: 1, tint: "#c6baff"},
                 {tag: "Orbit", key: 2, tint: "#96d9b4"}];
     }

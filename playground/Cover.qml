@@ -5,7 +5,11 @@ Canvas {
     id: art
     required property int track
     required property bool round
+    required property bool mono
+    onMonoChanged: requestPaint()
     onTrackChanged: requestPaint()
+    onWidthChanged: requestPaint()
+    onHeightChanged: requestPaint()
     onRoundChanged: requestPaint()
     onPaint: {
         const c = getContext("2d");
@@ -15,7 +19,7 @@ Canvas {
         if (round) c.arc(50, 50, 50, 0, 2 * Math.PI);
         else c.roundedRect(0, 0, 100, 100, 17, 17);
         c.clip();
-        const palette = [
+        const palette = mono ? ["#353535", "#b0b0b0", "#fafafa", "#777777", "#3d3d3d", "#171717"] : [
             ["#42275d", "#ff9572", "#ffe4a5", "#bd5263", "#572653", "#231734"],
             ["#20194e", "#9ebafe", "#e6faff", "#6966c3", "#434189", "#181942"],
             ["#0e434e", "#9ce4cc", "#faf8ba", "#509482", "#154b4c", "#112d32"]

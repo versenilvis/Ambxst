@@ -1,10 +1,10 @@
 import QtQuick
 
 Text {
-    font.family: "Inter"
-    font.pixelSize: 14
+    font.family: Design.displayFont
+    font.pixelSize: Design.bodySize
     font.weight: Font.Medium
-    color: "#f5f5fa"
+    color: Design.ink
     textFormat: Text.PlainText
     elide: Text.ElideRight
     verticalAlignment: Text.AlignVCenter

@@ -17,6 +17,8 @@ import qs.modules.widgets.overview
 import qs.modules.services
 import qs.modules.corners
 import qs.modules.components
+import qs.modules.design as UI
+import qs.modules.theme as Theme
 import qs.modules.desktop
 import qs.modules.lockscreen
 import qs.modules.dock
@@ -27,6 +29,21 @@ import "modules/tools"
 
 ShellRoot {
     id: root
+
+    // Keep the shared controls independent of desktop services.
+    Binding { target: UI.Design; property: "bodyFont"; value: Config.theme.font }
+    Binding { target: UI.Design; property: "displayFont"; value: Config.theme.font }
+    Binding { target: UI.Design; property: "bodySize"; value: Theme.Styling.fontSize(0) }
+    Binding { target: UI.Design; property: "rowRadius"; value: Theme.Styling.radius(-3) }
+    Binding { target: UI.Design; property: "panelRadius"; value: Theme.Styling.radius(12) }
+    Binding { target: UI.Design; property: "innerRadius"; value: Theme.Styling.radius(2) }
+    Binding { target: UI.Design; property: "motion"; value: Config.animDuration }
+    Binding { target: UI.Design; property: "ink"; value: Theme.Colors.overBackground }
+    Binding { target: UI.Design; property: "secondary"; value: Theme.Colors.overSurfaceVariant }
+    Binding { target: UI.Design; property: "accent"; value: Theme.Colors.primary }
+    Binding { target: UI.Design; property: "surface"; value: Theme.Colors.background }
+    Binding { target: UI.Design; property: "raised"; value: Theme.Colors.surface }
+    Binding { target: UI.Design; property: "selected"; value: Theme.Colors.surfaceBright }
 
     ContextMenu {
         id: contextMenu
