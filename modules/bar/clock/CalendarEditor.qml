@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import qs.modules.notch
+import qs.modules.design as UI
 import qs.modules.services
 import qs.modules.theme
 import qs.config
@@ -13,10 +13,9 @@ ColumnLayout {
 
     required property string day
     required property int count
-    signal cancelled()
     signal showList()
     signal importRequested()
-    spacing: 5
+    spacing: 6
     property var entry: ({})
     property bool confirming: false
     readonly property bool imported: !!entry.imported
@@ -37,6 +36,12 @@ ColumnLayout {
         if (!imported) subject.forceActiveFocus();
     }
 
+    function changeKind(isNote: bool) {
+        entry = {note: isNote};
+        if (!note) subject.syncRules();
+        subject.forceActiveFocus();
+    }
+
     function save() {
         CalendarService.change({op: "save", entry: {
             id: entry.id, day: entry.origin || day, imported, note,
@@ -51,12 +56,8 @@ ColumnLayout {
         function onSaved() { root.visible = false; }
     }
 
-    component LabelText: Text {
-        textFormat: Text.PlainText
-        color: Colors.overBackground
-        font.family: Config.theme.font
-        font.pixelSize: Styling.fontSize(0)
-        elide: Text.ElideRight
+    component LabelText: UI.UiLabel {
+        font.pixelSize: UI.Design.bodySize - 2
     }
 
     component Field: TextField {
@@ -65,45 +66,46 @@ ColumnLayout {
         font.pixelSize: Styling.fontSize(0)
         color: Colors.overBackground
         placeholderTextColor: Colors.outline
-        implicitHeight: 30
+        implicitHeight: 28
         padding: 6
         selectByMouse: true
         background: Rectangle {
-            color: Qt.alpha("white", 0.08)
+            color: UI.Design.raised
             radius: Styling.radius(-6)
             border.width: field.activeFocus ? 1 : 0
-            border.color: Colors.primary
+            border.color: Colors.red
         }
     }
 
-    component Choice: CheckBox {
+    component Choice: Switch {
         id: choice
         implicitHeight: 24
-        font.family: Config.theme.font
-        font.pixelSize: 12
         padding: 0
-        spacing: 8
+        spacing: 6
         indicator: Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            width: 17
-            height: width
-            radius: 5
-            color: choice.checked ? Colors.primary : Qt.alpha("white", 0.08)
-            border.color: choice.checked || choice.hovered || choice.visualFocus ? Colors.primary : Colors.outline
-            LabelText {
-                anchors.centerIn: parent
-                visible: choice.checked
-                text: Icons.accept
-                font.family: Icons.font
-                font.pixelSize: 13
-                color: Colors.overPrimary
+            width: 29
+            height: 17
+            radius: height / 2
+            color: choice.checked ? Colors.red : UI.Design.selected
+            border.color: choice.visualFocus || choice.hovered ? UI.Design.ink : "transparent"
+            Behavior on color { ColorAnimation { duration: UI.Design.feedbackMs } }
+            Rectangle {
+                x: 2 + choice.visualPosition * (parent.width - width - 4)
+                y: 2
+                width: 13
+                height: width
+                radius: width / 2
+                color: choice.checked ? UI.Design.surface : UI.Design.ink
+                Behavior on x {
+                    enabled: !choice.pressed && UI.Design.motion > 0
+                    NumberAnimation { duration: UI.Design.slideMs; easing.type: Easing.OutCubic }
+                }
             }
         }
         contentItem: LabelText {
             leftPadding: choice.indicator.width + choice.spacing
-            verticalAlignment: Text.AlignVCenter
             text: choice.text
-            font.pixelSize: 12
         }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
     }
@@ -133,6 +135,7 @@ ColumnLayout {
         }
 
         RowLayout {
+            spacing: 4
             Choice {
                 id: enabledBox
                 onToggled: reminder.edited = true
@@ -142,7 +145,7 @@ ColumnLayout {
             Field {
                 id: valueField
                 onTextEdited: reminder.edited = true
-                Layout.preferredWidth: 56
+                Layout.preferredWidth: reminder.relative ? 48 : 62
                 visible: enabledBox.checked
                 horizontalAlignment: TextInput.AlignHCenter
                 Accessible.name: reminder.relative ? "Minutes before event" : "Fixed time, HH:mm"
@@ -151,9 +154,8 @@ ColumnLayout {
                 placeholderText: reminder.relative ? "10" : "HH:mm"
             }
             LabelText {
-                visible: enabledBox.checked
-                Layout.preferredWidth: 23
-                text: reminder.relative ? "min" : "24h"
+                visible: enabledBox.checked && reminder.relative
+                text: "min"
                 font.pixelSize: Styling.fontSize(-2)
                 color: Colors.outline
             }
@@ -161,169 +163,148 @@ ColumnLayout {
         Choice {
             id: shared
             onToggled: reminder.edited = true
-            Layout.leftMargin: 3
             visible: enabledBox.checked || checked
             text: enabledBox.checked ? "All with this title"
-                : "Disable for all with this title"
+                : "Disable for same title"
+        }
+    }
+
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        radius: UI.Design.rowRadius
+        color: UI.Design.raised
+        border.color: Qt.alpha(UI.Design.ink, 0.06)
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 12
+            anchors.rightMargin: 10
+            anchors.topMargin: 4
+            anchors.bottomMargin: 4
+            spacing: 0
+
+            RowLayout {
+                Field {
+                    id: subject
+                    property string lastTitle: ""
+                    readonly property string normalized: text.trim().toLowerCase().replace(/\s+/g, " ")
+                    Layout.fillWidth: true
+                    readOnly: root.imported
+                    placeholderText: root.note ? "Note title" : "Event title"
+                    Accessible.name: placeholderText
+                    font.pixelSize: UI.Design.bodySize + 3
+                    font.weight: Font.Bold
+                    padding: 0
+                    leftPadding: 0
+                    background: null
+                    onAccepted: body.forceActiveFocus()
+                    onTextEdited: syncRules()
+                    function syncRules() {
+                        if (root.note || root.imported || normalized === lastTitle) return;
+                        lastTitle = normalized;
+                        const rule = CalendarService.rules[normalized];
+                        fixed.inherit(rule?.fixed);
+                        before.inherit(rule?.before);
+                    }
+                }
+                Field {
+                    id: start
+                    visible: !root.note
+                    Layout.preferredWidth: 72
+                    readOnly: root.imported
+                    placeholderText: root.imported ? "All day" : "HH:mm"
+                    horizontalAlignment: TextInput.AlignHCenter
+                    maximumLength: 5
+                    font.features: ({"tnum": 1})
+                    font.weight: Font.Bold
+                    color: Colors.red
+                    Accessible.name: "Event time, HH:mm"
+                    background: Rectangle {
+                        radius: UI.Design.rowRadius
+                        color: Qt.alpha(Colors.red, 0.11)
+                        border.color: start.activeFocus ? Colors.red : "transparent"
+                    }
+                }
+            }
+            ScrollView {
+                padding: 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 18
+                clip: true
+                TextArea {
+                    id: body
+                    readOnly: root.imported
+                    placeholderText: root.imported ? "No description"
+                        : root.note ? "Write a note…" : "Add details…"
+                    Accessible.name: root.note ? "Note" : "Event details"
+                    font.family: Config.theme.font
+                    font.pixelSize: UI.Design.bodySize
+                    color: UI.Design.ink
+                    placeholderTextColor: UI.Design.secondary
+                    selectByMouse: true
+                    padding: 0
+                    leftPadding: 0
+                    wrapMode: TextEdit.Wrap
+                    textFormat: TextEdit.PlainText
+                    background: null
+                }
+            }
         }
     }
 
     RowLayout {
-        spacing: 4
-        NotchAction {
-            glyph: Icons.arrowLeft
-            hint: "Back to calendar"
-            implicitHeight: 28
-            onClicked: root.cancelled()
-        }
-        LabelText {
-            Layout.fillWidth: true
-            font.weight: Font.DemiBold
-            text: Qt.formatDate(new Date(root.day + "T12:00:00"), "ddd, d MMM")
-        }
-        Repeater {
-            model: root.entry.id ? [] : ["Note", "Event"]
-            NotchAction {
-                required property int index
-                required property string modelData
-                implicitHeight: 28
-                glyph: index ? Icons.clock : Icons.note
-                text: modelData
-                active: root.note === (index === 0)
-                iconSize: 14
-                onClicked: {
-                    root.entry = {note: index === 0};
-                    if (!root.note) subject.syncRules();
-                }
-            }
-        }
-        NotchAction {
+        visible: !root.note
+        Layout.fillWidth: true
+        uniformCellSizes: true
+        spacing: UI.Design.inset
+        Reminder { id: fixed; relative: false; Layout.fillWidth: true; Layout.alignment: Qt.AlignTop }
+        Reminder { id: before; relative: true; Layout.fillWidth: true; Layout.alignment: Qt.AlignTop }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: UI.Design.gap
+        UI.Pill {
             visible: !root.entry.id && root.count > 0
             glyph: Icons.list
             text: String(root.count)
             hint: "View this day"
-            implicitHeight: 28
+            implicitHeight: 30
             onClicked: root.showList()
         }
-        NotchAction {
+        UI.Pill {
             visible: !root.entry.id
-            glyph: Icons.arrowDown
-            hint: "Import .ics"
-            implicitHeight: 28
+            glyph: Icons.arrowUp
+            text: ".ics"
+            hint: "Import calendar"
+            implicitHeight: 30
             enabled: CalendarService.ready && !CalendarService.busy
             onClicked: root.importRequested()
-        }
-        NotchAction {
-            visible: !!root.entry.id
-            glyph: Icons.trash
-            implicitHeight: 28
-            hint: "Delete"
-            ink: Colors.red
-            text: root.confirming ? (root.entry.weekly ? "Delete series?" : "Delete?") : ""
-            enabled: CalendarService.ready && !CalendarService.busy
-            onClicked: {
-                if (root.confirming) CalendarService.change({op: "delete", id: root.entry.id});
-                else root.confirming = true;
-            }
-        }
-        NotchAction {
-            glyph: Icons.accept
-            implicitHeight: 28
-            text: root.entry.weekly ? "Save series" : "Save"
-            fill: Colors.primary
-            ink: Colors.overPrimary
-            enabled: !CalendarService.busy && CalendarService.ready && !!subject.text.trim()
-            onClicked: root.save()
-        }
-    }
-    RowLayout {
-        Field {
-            id: subject
-            property string lastTitle: ""
-            readonly property string normalized: text.trim().toLowerCase().replace(/\s+/g, " ")
-            Layout.fillWidth: true
-            readOnly: root.imported
-            placeholderText: root.note ? "Note title" : "Event title"
-            onTextEdited: syncRules()
-            function syncRules() {
-                if (root.note || root.imported || normalized === lastTitle) return;
-                lastTitle = normalized;
-                const rule = CalendarService.rules[normalized];
-                fixed.inherit(rule?.fixed);
-                before.inherit(rule?.before);
-            }
-        }
-        Field {
-            id: start
-            visible: !root.note
-            Layout.preferredWidth: 84
-            readOnly: root.imported
-            placeholderText: root.imported ? "All day" : "HH:mm"
-            horizontalAlignment: TextInput.AlignHCenter
-            maximumLength: 5
-            Accessible.name: "Event time, HH:mm"
-        }
-    }
-    ScrollView {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        Layout.minimumHeight: 25
-        TextArea {
-            id: body
-            readOnly: root.imported
-            placeholderText: root.imported ? "No description" : "Write a note…"
-            font.family: Config.theme.font
-            font.pixelSize: Styling.fontSize(0)
-            color: Colors.overBackground
-            placeholderTextColor: Colors.outline
-            selectByMouse: true
-            padding: 6
-            wrapMode: TextEdit.Wrap
-            textFormat: TextEdit.PlainText
-            background: Rectangle {
-                color: Qt.alpha("white", 0.08)
-                radius: Styling.radius(-6)
-                border.width: body.activeFocus ? 1 : 0
-                border.color: Colors.primary
-            }
-        }
-    }
-    RowLayout {
-        visible: !root.note
-        LabelText {
-            Layout.fillWidth: true
-            visible: !root.note
-            text: root.imported && !root.entry.at ? "Reminders · All-day events start at 00:00"
-                : root.entry.weekly ? "Reminders · Weekly series" : "Reminders"
-            font.weight: Font.DemiBold
         }
         Choice {
             id: weekly
             text: "Repeat weekly"
-            visible: !root.imported
+            visible: !root.note && !root.imported
         }
         LabelText {
-            Layout.fillWidth: true
             visible: root.imported
+            Layout.fillWidth: true
             text: root.entry.startDay !== root.entry.endDay
-                ? root.entry.startDay + " – " + root.entry.endDay : root.entry.startDay || ""
-            font.pixelSize: Styling.fontSize(-2)
+                ? root.entry.startDay + " – " + root.entry.endDay
+                : !root.entry.at ? "All-day reminders start at 00:00" : root.entry.startDay || ""
+            color: UI.Design.secondary
         }
-    }
-    RowLayout {
-        visible: !root.note
-        Layout.preferredHeight: 55
-        uniformCellSizes: true
-        spacing: 10
-        Reminder { id: fixed; relative: false; Layout.fillWidth: true; Layout.alignment: Qt.AlignTop }
-        Reminder { id: before; relative: true; Layout.fillWidth: true; Layout.alignment: Qt.AlignTop }
-    }
-    LabelText {
-        Layout.fillWidth: true
-        text: CalendarService.message
-        visible: text.length > 0
-        wrapMode: Text.Wrap
-        maximumLineCount: 2
-        font.pixelSize: 12
+        Item { Layout.fillWidth: true; visible: !root.imported }
+        UI.Pill {
+            text: root.entry.weekly ? "Save series" : "Save"
+            implicitHeight: 30
+            selected: true
+            tint: root.note ? Colors.yellow : Colors.red
+            enabled: !CalendarService.busy && CalendarService.ready && !!subject.text.trim()
+            onClicked: root.save()
+        }
     }
 }

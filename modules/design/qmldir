@@ -8,3 +8,4 @@ RulerSlider 1.0 RulerSlider.qml
 Segments 1.0 Segments.qml
 SearchField 1.0 SearchField.qml
 Surface 1.0 Surface.qml
+MenuWheel 1.0 MenuWheel.qml

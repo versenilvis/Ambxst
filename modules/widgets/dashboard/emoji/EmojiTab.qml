@@ -5,24 +5,22 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import qs.modules.theme
-import qs.modules.components
+import qs.modules.design as UI
 import qs.modules.globals
 import qs.modules.services
-import qs.config
+import "../../../design/Symbols.js" as Symbols
 
-Rectangle {
+Item {
     id: root
-    focus: true
-    color: "transparent"
 
-    property bool showSearch: false
-    property string searchText: ""
-    property string prefixIcon: ""
-    signal backspaceOnEmpty()
-
-    property int cellSize: 42
-    property int cellSpacing: 6
-    property int columns: Math.max(8, Math.floor((width - 24) / (cellSize + cellSpacing)))
+    readonly property string searchText: search.text
+    readonly property int cellSize: UI.Design.controlHeight + UI.Design.gap
+    readonly property int columns: Math.max(1, Math.floor(width / cellSize))
+    readonly property bool searching: searchText.trim().length > 0
+    property bool searchPending: false
+    property var hoveredEmoji: null
+    property string hoveredCategory: ""
+    readonly property var preview: hoveredEmoji ?? currentSelectedEmoji
 
     property var recentEmojis: []
     property var groupMap: ({})
@@ -69,26 +67,23 @@ Rectangle {
         { id: "Flags", name: "Flags", icon: Icons.globe }
     ]
 
-    function navUp() { moveSelection(0, -1); }
-    function navDown() { moveSelection(0, 1); }
-    function navLeft() { moveSelection(-1, 0); }
-    function navRight() { moveSelection(1, 0); }
-    function navAccept() { acceptSelection(); }
-
-    function focusSearchInput() {
-        if (showSearch && searchInput) {
-            searchInput.focusInput();
-        } else {
-            root.forceActiveFocus();
-        }
+    function dismiss() {
+        if (activeSkinToneEmoji) activeSkinToneEmoji = null;
+        else if (searchText) search.clear();
+        else GlobalStates.emojiVisible = false;
     }
 
     onSearchTextChanged: {
-        var q = searchText.trim();
-        if (q.length === 0) {
+        hoveredEmoji = null;
+        activeSkinToneEmoji = null;
+        focusedFlatIndex = 0;
+        searchPending = !!searchText.trim();
+        if (!searchPending) {
             searchDebounceTimer.stop();
             rebuildRows();
         } else {
+            flatVisibleEmojis = [];
+            rowsData = [];
             searchDebounceTimer.restart();
         }
     }
@@ -98,15 +93,21 @@ Rectangle {
     }
 
     function moveSelection(dx, dy) {
-        if (flatVisibleEmojis.length === 0) return;
-        var cols = Math.max(1, root.columns);
-        var current = focusedFlatIndex;
-        var next = current + dx + (dy * cols);
-
-        if (next < 0) next = 0;
-        if (next >= flatVisibleEmojis.length) next = flatVisibleEmojis.length - 1;
-
-        focusedFlatIndex = next;
+        hoveredEmoji = null;
+        if (!currentSelectedEmoji) return;
+        let next = focusedFlatIndex + dx;
+        if (dy) {
+            const row = rowsData.findIndex(item => item.type === "row"
+                && focusedFlatIndex >= item.startIndex
+                && focusedFlatIndex < item.startIndex + item.emojis.length);
+            if (row < 0) return;
+            const column = focusedFlatIndex - rowsData[row].startIndex;
+            let target = row + dy;
+            while (rowsData[target]?.type === "header") target += dy;
+            if (!rowsData[target]) return;
+            next = rowsData[target].startIndex + Math.min(column, rowsData[target].emojis.length - 1);
+        }
+        focusedFlatIndex = Math.max(0, Math.min(next, flatVisibleEmojis.length - 1));
         scrollToFocused();
     }
 
@@ -128,6 +129,7 @@ Rectangle {
     }
 
     function jumpToCategory(catId) {
+        hoveredEmoji = null;
         activeCategoryId = catId;
         for (var i = 0; i < rowsData.length; i++) {
             var item = rowsData[i];
@@ -155,11 +157,16 @@ Rectangle {
         }
     }
 
+    function tonedEmoji(item, modifier) {
+        const base = item.baseEmoji || item.emoji;
+        if (!modifier) return base;
+        // Insert after the first Unicode scalar, before any joined emoji.
+        const end = base.codePointAt(0) > 0xffff ? 2 : 1;
+        return base.slice(0, end) + modifier + base.slice(end).replace(/^\uFE0F/, "");
+    }
+
     function copyEmoji(emojiObj, modifier) {
-        var char = emojiObj.emoji;
-        if (modifier && modifier.length > 0) {
-            char += modifier;
-        }
+        const char = modifier === undefined ? emojiObj.emoji : tonedEmoji(emojiObj, modifier);
 
         activeSkinToneEmoji = null;
         addToRecent(emojiObj, char);
@@ -170,7 +177,7 @@ Rectangle {
     }
 
     function addToRecent(emojiObj, usedChar) {
-        var baseEmoji = emojiObj.emoji;
+        var baseEmoji = emojiObj.baseEmoji || emojiObj.emoji;
         var updated = [];
         
         var newEntry = {
@@ -203,14 +210,15 @@ Rectangle {
     }
 
     function buildSearchRows(filtered) {
+        searchPending = false;
         var rows = [];
         var flat = [];
         var cols = Math.max(1, root.columns);
 
-        rows.push({
+        if (filtered.length) rows.push({
             type: "header",
             categoryId: "search",
-            title: `Search Results (${filtered.length})`,
+            title: `Results · ${filtered.length}`,
             canClear: false
         });
 
@@ -233,6 +241,7 @@ Rectangle {
 
         flatVisibleEmojis = flat;
         rowsData = rows;
+        emojiListView.positionViewAtBeginning();
         if (flat.length > 0) {
             focusedFlatIndex = 0;
             if (flat[0] && flat[0].categoryId) {
@@ -312,10 +321,9 @@ Rectangle {
 
         flatVisibleEmojis = flat;
         rowsData = rows;
+        emojiListView.positionViewAtBeginning();
+        focusedFlatIndex = 0;
         if (flat.length > 0) {
-            if (focusedFlatIndex < 0 || focusedFlatIndex >= flat.length) {
-                focusedFlatIndex = 0;
-            }
             if (flat[focusedFlatIndex] && flat[focusedFlatIndex].categoryId) {
                 activeCategoryId = flat[focusedFlatIndex].categoryId;
             }
@@ -395,277 +403,141 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 6
+        spacing: UI.Design.gap
 
-        // Optional internal search (when showSearch is true)
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 44
-            visible: root.showSearch
-
-            SearchInput {
-                id: searchInput
-                anchors.fill: parent
-                text: root.searchText
-                placeholderText: "Search emojis..."
-                prefixIcon: root.prefixIcon
-
-                onSearchTextChanged: text => {
-                    root.searchText = text;
-                }
-
-                onBackspaceOnEmpty: {
-                    root.backspaceOnEmpty();
-                }
-
-                onAccepted: {
-                    root.acceptSelection();
-                }
-
-                onDownPressed: {
-                    root.navDown();
-                }
-
-                onUpPressed: {
-                    root.navUp();
-                }
-
-                onLeftPressed: {
-                    root.navLeft();
-                }
-
-                onRightPressed: {
-                    root.navRight();
-                }
-
-                onEscapePressed: {
-                    if (root.searchText.length > 0) {
-                        root.searchText = "";
-                    } else {
-                        GlobalStates.emojiVisible = false;
-                        GlobalStates.commandPaletteVisible = false;
-                    }
-                }
-            }
-        }
-
-        // Category Navigation Bar with Phosphor theme icons
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 34
-            color: "transparent"
-            visible: root.searchText.trim().length === 0
+            Layout.preferredHeight: root.cellSize
+            color: UI.Design.raised
+            radius: UI.Design.innerRadius
 
-            Row {
-                anchors.centerIn: parent
-                spacing: 6
-
-                Repeater {
-                    model: root.categories
-
-                    Rectangle {
-                        id: catChip
-                        required property var modelData
-                        required property int index
-
-                        width: 38
-                        height: 28
-                        radius: Styling.radius(-8)
-
-                        readonly property bool active: root.activeCategoryId === catChip.modelData.id
-
-                        color: catChip.active ? Styling.srItem("primary") : (catMouse.containsMouse ? Colors.surfaceContainerHigh : "transparent")
-
-                        Behavior on color {
-                            enabled: Config.animDuration > 0
-                            ColorAnimation {
-                                duration: Config.animDuration / 2
-                                easing.type: Easing.OutQuart
-                            }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: catChip.modelData.icon
-                            font.family: Icons.font
-                            font.pixelSize: 15
-                            color: catChip.active ? Styling.srItem("overprimary") : (catMouse.containsMouse ? Colors.overBackground : Colors.outline)
-
-                            Behavior on color {
-                                enabled: Config.animDuration > 0
-                                ColorAnimation {
-                                    duration: Config.animDuration / 2
-                                    easing.type: Easing.OutQuart
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            id: catMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.jumpToCategory(catChip.modelData.id)
-                        }
-
-                        StyledToolTip {
-                            visible: catMouse.containsMouse
-                            tooltipText: catChip.modelData.name
-                            delay: 200
-                        }
+            UI.Glyph {
+                anchors.left: parent.left
+                anchors.leftMargin: 13
+                anchors.verticalCenter: parent.verticalCenter
+                text: Symbols.search
+                color: UI.Design.secondary
+            }
+            TextField {
+                id: search
+                anchors.fill: parent
+                anchors.leftMargin: root.cellSize
+                anchors.rightMargin: root.cellSize
+                padding: 0
+                background: null
+                focus: true
+                Component.onCompleted: forceActiveFocus()
+                placeholderText: "Search emoji"
+                Accessible.name: placeholderText
+                placeholderTextColor: UI.Design.secondary
+                color: UI.Design.ink
+                selectionColor: UI.Design.selected
+                selectedTextColor: UI.Design.ink
+                font.family: UI.Design.displayFont
+                font.pixelSize: UI.Design.bodySize + 3
+                onAccepted: root.acceptSelection()
+                Keys.onPressed: event => {
+                    if (inputMethodComposing) return;
+                    switch (event.key) {
+                    case Qt.Key_Escape: root.dismiss(); break;
+                    case Qt.Key_Left: root.moveSelection(-1, 0); break;
+                    case Qt.Key_Right: root.moveSelection(1, 0); break;
+                    case Qt.Key_Up: root.moveSelection(0, -1); break;
+                    case Qt.Key_Down: root.moveSelection(0, 1); break;
+                    default: return;
                     }
+                    event.accepted = true;
                 }
+            }
+            UI.Pill {
+                anchors.right: parent.right
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                symbol: true
+                flat: true
+                text: Icons.cancel
+                pixels: 15
+                foreground: UI.Design.secondary
+                focusPolicy: Qt.NoFocus
+                hint: search.text ? "Clear search" : "Close"
+                onClicked: root.dismiss()
             }
         }
 
-        // Emojis Virtualized ListView (Rows)
         ListView {
             id: emojiListView
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            spacing: 4
-
+            UI.MenuWheel { id: emojiWheel; view: emojiListView }
             model: root.rowsData
-
-            onContentYChanged: {
-                if (emojiListView.moving || emojiListView.dragging) {
-                    root.updateCategoryFromScroll();
-                }
-            }
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            onContentYChanged: if (moving || emojiWheel.active) root.updateCategoryFromScroll()
 
             delegate: Item {
-                id: rowDelegate
+                id: line
                 required property var modelData
-                required property int index
-
-                readonly property var rowItem: modelData
-
                 width: emojiListView.width
-                height: rowItem.type === "header" ? 30 : root.cellSize
+                height: modelData.type === "header" ? UI.Design.controlHeight : root.cellSize
 
-                // 1. Header Delegate
-                Item {
-                    anchors.fill: parent
-                    visible: rowDelegate.rowItem.type === "header"
-
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 6
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: rowDelegate.rowItem.title || ""
-                        font.family: Config.defaultFont
-                        font.pixelSize: 12
-                        font.weight: Font.Bold
-                        color: Colors.outline
-                    }
-
-                    // Clear button for Recent
-                    Button {
-                        id: clearBtn
-                        anchors.right: parent.right
-                        anchors.rightMargin: 6
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !!rowDelegate.rowItem.canClear
-                        width: 22
-                        height: 22
-
-                        background: Rectangle {
-                            radius: Styling.radius(4)
-                            color: clearBtn.hovered ? Colors.errorContainer : "transparent"
-                        }
-
-                        contentItem: Text {
-                            text: Icons.trash
-                            font.family: Icons.font
-                            font.pixelSize: 12
-                            color: clearBtn.hovered ? Colors.error : Colors.outline
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
-                        onClicked: root.clearRecentEmojis()
-
-                        StyledToolTip {
-                            visible: clearBtn.hovered
-                            tooltipText: "Clear recent"
-                            delay: 200
-                        }
-                    }
-                }
-
-                // 2. Row Delegate (Emoji Grid Row)
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
+                UI.UiLabel {
+                    visible: line.modelData.type === "header"
                     anchors.left: parent.left
-                    anchors.leftMargin: 4
-                    spacing: root.cellSpacing
-                    visible: rowDelegate.rowItem.type === "row"
-
+                    anchors.leftMargin: UI.Design.gap
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: line.modelData.title ?? ""
+                    font.weight: Font.DemiBold
+                }
+                UI.Pill {
+                    visible: !!line.modelData.canClear
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    flat: true
+                    foreground: UI.Design.secondary
+                    pixels: UI.Design.bodySize - 2
+                    focusPolicy: Qt.NoFocus
+                    text: "Clear"
+                    hint: "Clear recent emoji"
+                    onClicked: root.clearRecentEmojis()
+                }
+                Row {
                     Repeater {
-                        model: rowDelegate.rowItem.emojis || []
-
+                        model: line.modelData.emojis ?? []
                         delegate: Rectangle {
-                            id: cellItem
+                            id: cell
                             required property var modelData
-                            required property int index
-
-                            readonly property var emData: modelData
-
-                            width: root.cellSize
+                            width: emojiListView.width / root.columns
                             height: root.cellSize
-                            radius: Styling.radius(6)
-
-                            readonly property bool isSelected: root.focusedFlatIndex === cellItem.emData.flatIndex
-
-                            color: {
-                                if (isSelected) return Styling.srItem("primary");
-                                if (cellMouse.containsMouse) return Colors.surfaceContainerHigh;
-                                return "transparent";
-                            }
-
-                            border.color: isSelected ? Styling.srItem("overprimary") : "transparent"
-                            border.width: isSelected ? 1 : 0
+                            radius: UI.Design.rowRadius
+                            readonly property bool selected: root.focusedFlatIndex === modelData.flatIndex
+                            color: mouse.pressed ? UI.Design.selected
+                                : mouse.containsMouse ? Qt.alpha(UI.Design.ink, 0.15)
+                                : selected ? UI.Design.raised : "transparent"
+                            border.color: selected ? Qt.alpha(UI.Design.ink, 0.35) : "transparent"
+                            Accessible.role: Accessible.Button
+                            Accessible.name: modelData.name
+                            Accessible.onPressAction: root.copyEmoji(modelData)
 
                             Text {
                                 anchors.centerIn: parent
-                                text: cellItem.emData ? cellItem.emData.emoji : ""
-                                font.pixelSize: 22
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                                text: cell.modelData.emoji
+                                font.pixelSize: 27
                             }
-
-                            // Skin tone indicator dot
-                            Rectangle {
-                                anchors.top: parent.top
-                                anchors.right: parent.right
-                                anchors.margins: 3
-                                width: 4
-                                height: 4
-                                radius: 2
-                                color: Styling.srItem("primary")
-                                visible: !!cellItem.emData.skin_tone_support && !cellItem.isSelected
-                            }
-
                             MouseArea {
-                                id: cellMouse
+                                id: mouse
                                 anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-
-                                onEntered: {
-                                    root.focusedFlatIndex = cellItem.emData.flatIndex;
-                                }
-
-                                onClicked: mouse => {
-                                    if (mouse.button === Qt.RightButton && cellItem.emData.skin_tone_support) {
-                                        var mapped = cellItem.mapToItem(root, 0, 0);
-                                        root.skinTonePopupPos = Qt.point(mapped.x, mapped.y);
-                                        root.activeSkinToneEmoji = cellItem.emData;
-                                    } else {
-                                        root.copyEmoji(cellItem.emData);
+                                cursorShape: Qt.PointingHandCursor
+                                hoverEnabled: true
+                                onPositionChanged: root.hoveredEmoji = cell.modelData
+                                onExited: if (root.hoveredEmoji === cell.modelData) root.hoveredEmoji = null
+                                onClicked: event => {
+                                    if (event.button === Qt.LeftButton) {
+                                        root.copyEmoji(cell.modelData);
+                                    } else if (cell.modelData.skin_tone_support) {
+                                        root.skinTonePopupPos = cell.mapToItem(root, width / 2, 0);
+                                        root.activeSkinToneEmoji = cell.modelData;
                                     }
                                 }
                             }
@@ -673,56 +545,101 @@ Rectangle {
                     }
                 }
             }
+
+            UI.UiLabel {
+                anchors.centerIn: parent
+                visible: root.searching && !root.searchPending && !root.rowsData.length
+                color: UI.Design.secondary
+                text: "No emoji found"
+            }
         }
-    }
 
-    // Skin Tone Selector Popup
-    Rectangle {
-        id: skinTonePopup
-        visible: root.activeSkinToneEmoji != null
-        x: Math.min(Math.max(8, root.skinTonePopupPos.x - 40), root.width - width - 8)
-        y: Math.max(8, root.skinTonePopupPos.y - height - 6)
-        width: skinToneRow.width + 12
-        height: 44
-        radius: Styling.radius(8)
-        color: Colors.surfaceContainerHigh
-        border.color: Colors.surface
-        border.width: 1
-        z: 999
+        Rectangle {
+            visible: root.flatVisibleEmojis.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: Qt.alpha(UI.Design.ink, 0.1)
+        }
 
-        layer.enabled: true
-        layer.effect: Shadow {}
+        RowLayout {
+            visible: root.flatVisibleEmojis.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.cellSize
+            Layout.leftMargin: UI.Design.gap
+            Layout.rightMargin: UI.Design.gap
+            spacing: 12
+            Text {
+                text: root.preview?.emoji ?? ""
+                font.pixelSize: 35
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                UI.UiLabel {
+                    Layout.fillWidth: true
+                    text: root.preview?.name ?? ""
+                    font.weight: Font.DemiBold
+                }
+                UI.UiLabel {
+                    Layout.fillWidth: true
+                    color: UI.Design.secondary
+                    text: root.preview?.slug ? ":" + root.preview.slug + ":" : ""
+                    font.pixelSize: UI.Design.bodySize - 2
+                }
+            }
+            UI.UiLabel {
+                visible: !!root.hoveredCategory || !!root.preview?.skin_tone_support
+                text: root.hoveredCategory || "Right-click for tones"
+                color: UI.Design.secondary
+                font.pixelSize: UI.Design.bodySize - 2
+            }
+        }
 
-        Row {
-            id: skinToneRow
-            anchors.centerIn: parent
-            spacing: 4
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.cellSize
+            radius: height / 2
+            color: UI.Design.raised
+            readonly property real step: (width - 8) / root.categories.length
+            id: rail
 
-            Repeater {
-                model: root.skinTones
-
-                Rectangle {
-                    required property var modelData
-                    width: 32
-                    height: 32
-                    radius: Styling.radius(4)
-                    color: skinToneMouse.containsMouse ? Styling.srItem("primary") : "transparent"
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.activeSkinToneEmoji ? (root.activeSkinToneEmoji.baseEmoji || root.activeSkinToneEmoji.emoji) + modelData.modifier : ""
-                        font.pixelSize: 18
-                    }
-
-                    MouseArea {
-                        id: skinToneMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+            Rectangle {
+                visible: !root.searching
+                x: 4 + rail.step * root.categories.findIndex(cat => cat.id === root.activeCategoryId)
+                y: 4
+                width: rail.step
+                height: parent.height - 8
+                radius: height / 2
+                color: UI.Design.ink
+                Behavior on x {
+                    enabled: UI.Design.motion > 0 && visible
+                    NumberAnimation { duration: UI.Design.slideMs; easing.type: Easing.OutCubic }
+                }
+            }
+            Row {
+                x: 4
+                y: 4
+                Repeater {
+                    model: root.categories
+                    UI.Pill {
+                        required property var modelData
+                        width: rail.step
+                        height: rail.height - 8
+                        flat: true
+                        symbol: true
+                        focusPolicy: Qt.NoFocus
+                        enabled: modelData.id !== "recent" || root.recentEmojis.length > 0
+                        text: modelData.icon
+                        hint: modelData.name
+                        filled: !root.searching && root.activeCategoryId === modelData.id
+                        foreground: filled ? UI.Design.surface : hovered ? UI.Design.ink : UI.Design.secondary
+                        onHoveredChanged: {
+                            if (hovered) root.hoveredCategory = hint;
+                            else if (root.hoveredCategory === hint) root.hoveredCategory = "";
+                        }
                         onClicked: {
-                            if (root.activeSkinToneEmoji) {
-                                root.copyEmoji(root.activeSkinToneEmoji, modelData.modifier);
-                            }
+                            search.clear();
+                            root.jumpToCategory(modelData.id);
                         }
                     }
                 }
@@ -730,41 +647,49 @@ Rectangle {
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-        z: 998
-        visible: root.activeSkinToneEmoji != null
-        onClicked: root.activeSkinToneEmoji = null
-    }
-
-    Keys.onPressed: event => {
-        if (event.key === Qt.Key_Escape) {
-            if (activeSkinToneEmoji != null) {
-                activeSkinToneEmoji = null;
-                event.accepted = true;
-            } else if (searchText.length > 0) {
-                searchText = "";
-                event.accepted = true;
-            } else {
-                GlobalStates.emojiVisible = false;
-                GlobalStates.commandPaletteVisible = false;
-                event.accepted = true;
+    Popup {
+        id: tones
+        visible: !!root.activeSkinToneEmoji
+        focus: true
+        modal: true
+        dim: false
+        padding: 6
+        x: Math.max(0, Math.min(root.width - width, root.skinTonePopupPos.x - width / 2))
+        y: Math.max(0, root.skinTonePopupPos.y - height - 4)
+        onClosed: {
+            root.activeSkinToneEmoji = null;
+            search.forceActiveFocus();
+        }
+        background: Rectangle {
+            color: UI.Design.raised
+            radius: UI.Design.innerRadius
+            border.color: UI.Design.selected
+        }
+        contentItem: Row {
+            Repeater {
+                model: root.skinTones
+                Button {
+                    id: tone
+                    required property var modelData
+                    width: Math.min(root.cellSize, (root.width - 12) / root.skinTones.length)
+                    padding: 0
+                    height: root.cellSize
+                    Accessible.name: modelData.name
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    background: Rectangle {
+                        radius: UI.Design.rowRadius
+                        color: parent.hovered || parent.visualFocus ? UI.Design.selected : "transparent"
+                    }
+                    contentItem: Text {
+                        text: root.activeSkinToneEmoji
+                            ? root.tonedEmoji(root.activeSkinToneEmoji, tone.modelData.modifier) : ""
+                        font.pixelSize: 26
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: root.copyEmoji(root.activeSkinToneEmoji, modelData.modifier)
+                }
             }
-        } else if (event.key === Qt.Key_Left) {
-            navLeft();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Right) {
-            navRight();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Up) {
-            navUp();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Down) {
-            navDown();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            navAccept();
-            event.accepted = true;
         }
     }
 }

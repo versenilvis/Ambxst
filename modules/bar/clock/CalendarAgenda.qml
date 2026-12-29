@@ -4,10 +4,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import qs.modules.notch
+import qs.modules.design as UI
 import qs.modules.services
 import qs.modules.theme
-import qs.config
 
 Rectangle {
     id: root
@@ -17,7 +16,6 @@ Rectangle {
     readonly property string key: CalendarService.key(selected)
     readonly property var entries: CalendarService.items(key)
     readonly property bool picking: picker.visible
-    readonly property color minor: Colors.outline
     property bool fromList: false
 
     function choose(day: date, showList: bool) {
@@ -46,134 +44,192 @@ Rectangle {
         })
     }
 
-    component LabelText: Text {
-        font.family: Config.theme.font
-        font.pixelSize: 12
-        textFormat: Text.PlainText
-        color: Colors.overBackground
-        elide: Text.ElideRight
-    }
-
     ColumnLayout {
-        id: layout
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 7
-        visible: !editor.visible
+        anchors.margins: 14
+        spacing: UI.Design.gap
+
         RowLayout {
-            spacing: 4
-            LabelText {
-                Layout.fillWidth: true
-                text: Qt.formatDate(root.selected, "ddd, d MMM yyyy")
-                font.pixelSize: 13
-                font.weight: Font.Bold
+            Layout.fillWidth: true
+            spacing: UI.Design.gap
+
+            UI.Pill {
+                symbol: true
+                implicitHeight: 30
+                pixels: 15
+                text: Icons.arrowLeft
+                hint: editor.visible && root.fromList ? "Back to day" : "Back to calendar"
+                onClicked: root.back()
             }
-            Repeater {
-                model: ["Event", "Note"]
-                NotchAction {
-                    required property int index
-                    required property string modelData
-                    implicitHeight: 29
-                    iconSize: 15
-                    glyph: index ? Icons.note : Icons.plus
-                    text: modelData
-                    fill: index ? Qt.alpha("white", 0.08) : Colors.primary
-                    ink: index ? Colors.overBackground : Colors.overPrimary
-                    onClicked: { root.fromList = true; editor.edit({note: index === 1}); }
+            UI.UiLabel {
+                text: Qt.formatDate(root.selected, "d")
+                color: Colors.red
+                font.pixelSize: 34
+                font.weight: Font.Black
+                font.letterSpacing: -1
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                UI.UiLabel {
+                    Layout.fillWidth: true
+                    text: Qt.formatDate(root.selected, "dddd")
+                    font.weight: Font.Bold
+                }
+                UI.UiLabel {
+                    Layout.fillWidth: true
+                    text: Qt.formatDate(root.selected, "MMMM yyyy")
+                    font.pixelSize: UI.Design.bodySize - 2
+                    color: UI.Design.secondary
                 }
             }
-            NotchAction {
-                glyph: Icons.arrowDown
-                text: ".ics"
-                hint: "Import .ics"
-                implicitHeight: 29
-                iconSize: 15
-                fill: Qt.alpha("white", 0.06)
+            UI.Segments {
+                visible: editor.visible && !editor.entry.id
+                labels: ["Note", "Event"]
+                current: editor.note ? 0 : 1
+                implicitHeight: 32
+                color: UI.Design.raised
+                selection: UI.Design.selected
+                onChosen: index => editor.changeKind(index === 0)
+            }
+            UI.Pill {
+                visible: !editor.visible
+                text: "Import .ics"
+                hint: "Import calendar"
+                implicitHeight: 30
+                flat: true
+                pixels: UI.Design.bodySize - 2
                 enabled: CalendarService.ready && !CalendarService.busy
                 onClicked: picker.open()
             }
-            NotchAction {
-                glyph: Icons.cancel
-                hint: "Back to calendar"
-                implicitHeight: 29
-                onClicked: root.back()
+            UI.Pill {
+                visible: !editor.visible
+                text: "Add"
+                glyph: Icons.plus
+                tint: Colors.red
+                selected: true
+                implicitHeight: 30
+                onClicked: {
+                    root.fromList = true;
+                    editor.edit({note: true});
+                }
+            }
+            UI.Pill {
+                visible: editor.visible && !!editor.entry.id
+                symbol: !editor.confirming
+                implicitHeight: 30
+                pixels: editor.confirming ? 12 : 16
+                text: editor.confirming ? (editor.entry.weekly ? "Delete series?" : "Delete?") : Icons.trash
+                hint: editor.confirming ? text : "Delete"
+                foreground: Colors.red
+                enabled: CalendarService.ready && !CalendarService.busy
+                onClicked: {
+                    if (editor.confirming) CalendarService.change({op: "delete", id: editor.entry.id});
+                    else editor.confirming = true;
+                }
             }
         }
+
         ListView {
             id: agenda
+            visible: !editor.visible
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            spacing: 4
+            boundsBehavior: Flickable.StopAtBounds
             model: root.entries
             ScrollBar.vertical: ScrollBar {}
-            LabelText {
+            UI.UiLabel {
                 anchors.centerIn: parent
                 visible: !agenda.count
                 text: "No plans for this day"
-                color: root.minor
+                color: UI.Design.secondary
             }
             delegate: ItemDelegate {
                 id: row
                 required property var modelData
                 width: agenda.width
-                height: 35
+                height: 52
+                padding: UI.Design.gap
                 hoverEnabled: true
+                readonly property color tint: modelData.note ? Colors.yellow : Colors.red
+                readonly property string timeLabel: modelData.note ? "Note" : modelData.at || "All day"
+                Accessible.name: timeLabel + " " + modelData.title
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
-                onClicked: { root.fromList = true; editor.edit(modelData); }
+                onClicked: {
+                    root.fromList = true;
+                    editor.edit(modelData);
+                }
                 background: Rectangle {
-                    radius: 7
-                    color: Qt.alpha("white", row.hovered || row.visualFocus ? 0.11 : 0.045)
-                    Rectangle {
-                        x: 1
-                        y: 5
-                        height: 25
-                        width: 3
-                        radius: 2
-                        color: row.modelData.note ? Colors.yellow : Colors.primary
-                    }
+                    radius: UI.Design.rowRadius
+                    color: row.down ? UI.Design.selected : row.hovered || row.visualFocus
+                        ? UI.Design.raised : "transparent"
+                    Behavior on color { ColorAnimation { duration: UI.Design.feedbackMs } }
                 }
                 contentItem: RowLayout {
-                    spacing: 5
-                    LabelText {
-                        text: row.modelData.note ? "Note" : row.modelData.at || "All day"
-                        color: row.modelData.note ? Colors.yellow : Colors.primary
-                        font.pixelSize: 11
+                    spacing: 10
+                    UI.UiLabel {
+                        Layout.preferredWidth: 48
+                        text: row.timeLabel
+                        font.features: ({"tnum": 1})
+                        font.pixelSize: UI.Design.bodySize - 1
+                        color: row.tint
                     }
-                    LabelText {
+                    Rectangle {
+                        implicitWidth: 3
+                        implicitHeight: 30
+                        radius: 2
+                        color: row.tint
+                    }
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        text: row.modelData.title
-                        font.weight: Font.Medium
+                        spacing: 2
+                        UI.UiLabel {
+                            Layout.fillWidth: true
+                            text: row.modelData.title
+                            font.weight: Font.DemiBold
+                        }
+                        UI.UiLabel {
+                            Layout.fillWidth: true
+                            visible: !!text
+                            text: (row.modelData.body || "").split("\n")[0]
+                            color: UI.Design.secondary
+                            font.pixelSize: UI.Design.bodySize - 2
+                        }
                     }
-                    LabelText {
-                        visible: Object.values(row.modelData.reminders).some(r => r.value != null)
+                    UI.Glyph {
+                        visible: Object.values(row.modelData.reminders ?? {}).some(r => r.value != null)
                         text: Icons.bell
-                        font.family: Icons.font
-                        color: root.minor
+                        size: 15
+                        color: row.tint
+                    }
+                    UI.Glyph {
+                        text: Icons.caretRight
+                        size: 13
+                        color: row.hovered ? UI.Design.ink : UI.Design.secondary
                     }
                 }
             }
         }
-        LabelText {
+
+        CalendarEditor {
+            id: editor
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: false
+            day: root.key
+            count: root.entries.length
+            onShowList: editor.visible = false
+            onImportRequested: picker.open()
+        }
+        UI.UiLabel {
             Layout.fillWidth: true
             visible: !!text
             text: CalendarService.message
-            color: Colors.primary
+            color: Colors.red
             wrapMode: Text.Wrap
-            maximumLineCount: 3
-            font.pixelSize: 11
+            maximumLineCount: editor.visible ? 1 : 2
+            font.pixelSize: UI.Design.bodySize - 2
         }
-    }
-
-    CalendarEditor {
-        id: editor
-        anchors.fill: parent
-        anchors.margins: 12
-        visible: false
-        day: root.key
-        count: root.entries.length
-        onShowList: editor.visible = false
-        onImportRequested: picker.open()
-        onCancelled: root.back()
     }
 }

@@ -1082,9 +1082,10 @@ Item {
                     cacheBuffer: 120
                     reuseItems: false
                     boundsBehavior: Flickable.StopAtBounds
+                    UI.MenuWheel { id: historyWheel; view: resultsList }
 
                     // Propiedad para detectar si está en movimiento (drag o flick)
-                    property bool isScrolling: dragging || flicking
+                    property bool isScrolling: dragging || flicking || historyWheel.active
                     property real targetContentY: contentY
 
                     model: itemsModel
@@ -1101,7 +1102,7 @@ Item {
                     }
 
                     onContentYChanged: {
-                        if (moving) {
+                        if (moving || historyWheel.active) {
                             targetContentY = contentY;
                         }
                         if (contentHeight > 0 && contentY + height >= contentHeight - 120) {
@@ -1110,7 +1111,7 @@ Item {
                     }
 
                     Behavior on contentY {
-                        enabled: Config.animDuration > 0 && resultsList.enableScrollAnimation && !resultsList.moving
+                        enabled: Config.animDuration > 0 && resultsList.enableScrollAnimation && !resultsList.isScrolling
                         NumberAnimation {
                             duration: Config.animDuration / 2
                             easing.type: Easing.OutCubic
@@ -2779,6 +2780,8 @@ Item {
                     }
 
                     Flickable {
+                        id: textPreview
+                        UI.MenuWheel { view: textPreview }
                         anchors.fill: parent
                         visible: previewPanel.currentItem && !previewPanel.currentItem.isImage
                             && !previewPanel.currentItem.isFile && previewPanel.swatch === null

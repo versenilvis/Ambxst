@@ -396,6 +396,7 @@ Rectangle {
                     currentIndex: appLauncher.selectedIndex
                     interactive: !root.optionsOpen
                     boundsBehavior: Flickable.StopAtBounds
+                    UI.MenuWheel { id: appsWheel; view: resultsList }
                     readonly property int columns: root.listMode ? 1 : Math.max(1, Math.floor(width / 140))
                     readonly property int pageSize: columns * Math.max(1, Math.floor(height / cellHeight))
                     cellWidth: Math.floor(width / columns)
@@ -489,7 +490,7 @@ Rectangle {
                         MouseArea {
                             id: pointer
                             anchors.fill: parent
-                            hoverEnabled: !resultsList.moving
+                            hoverEnabled: !resultsList.moving && !appsWheel.active
                             cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onPositionChanged: mouse => {
@@ -505,7 +506,7 @@ Rectangle {
                             }
                         }
                         StyledToolTip {
-                            show: pointer.containsMouse && !root.optionsOpen && !resultsList.moving
+                            show: pointer.containsMouse && !root.optionsOpen && !resultsList.moving && !appsWheel.active
                             tooltipText: tile.appName + (tile.appComment ? "\n" + tile.appComment : "")
                         }
                         UI.Pill {

@@ -41,6 +41,7 @@ Item {
         clip: true
         reuseItems: true
         boundsBehavior: Flickable.StopAtBounds
+        UI.MenuWheel { view: results }
         model: FileSearch.searching ? [] : FileSearch.searchResults
         onCountChanged: currentIndex = count ? 0 : -1
         highlightMoveDuration: UI.Design.feedbackMs

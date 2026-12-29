@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import qs.modules.theme
 import QtQuick.Effects
+import qs.modules.design as UI
 import qs.modules.components
 import qs.modules.services
 import qs.config
@@ -252,6 +253,7 @@ Rectangle {
                     contentHeight: sidebar.height
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
+                    UI.MenuWheel { view: sidebarFlickable }
 
                     // Sliding highlight behind tabs
                     StyledRect {
