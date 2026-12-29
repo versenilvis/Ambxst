@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import qs.modules.theme
 
@@ -74,6 +73,7 @@ Singleton {
         function onStopped() {
             root.codexTasks = 0;
             root.antigravityTasks = 0;
+            root.downloads = 0;
             ShellServices.send({service: "activities", op: "start"});
         }
         function onReply(service, data) {
@@ -93,29 +93,14 @@ Singleton {
             } else if (data.agent === "antigravity") {
                 root.antigravityTasks = data.active;
                 root.antigravityStatus = data.label;
+            } else if (data.url) {
+                root.announce({title: data.name, url: data.url,
+                    detail: root.sizeLabel(data.size) + " · " + data.folder});
+            } else {
+                root.downloads = data.count;
+                root.progress = data.progress;
+                root.bytes = data.size;
             }
-        }
-    }
-
-    Process {
-        running: true
-        command: ["python3", "-B", Quickshell.shellDir + "/scripts/watch_activities.py"]
-        stdout: SplitParser {
-            onRead: line => {
-                const data = JSON.parse(line);
-                if (data.url) {
-                    root.announce({title: data.name, url: data.url,
-                        detail: root.sizeLabel(data.size) + " · " + data.folder});
-                } else {
-                    root.downloads = data.count;
-                    root.progress = data.progress;
-                    root.bytes = data.size;
-                }
-            }
-        }
-        onExited: code => {
-            root.downloads = 0;
-            if (code) console.warn("Activity watcher stopped. Check PyGObject.", code);
         }
     }
 }

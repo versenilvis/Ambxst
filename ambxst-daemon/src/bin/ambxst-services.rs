@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 #[path = "../services/agents/mod.rs"]
 mod agents;
+#[path = "../services/downloads.rs"]
+mod downloads;
 #[path = "../services/history.rs"]
 mod history;
 
@@ -96,6 +98,11 @@ fn main() -> io::Result<()> {
             "activities" if request["op"] == "start" => {
                 if !watching {
                     watching = true;
+                    std::thread::spawn(|| {
+                        if let Err(e) = downloads::run() {
+                            eprintln!("Downloads unavailable: {e}");
+                        }
+                    });
                     std::thread::spawn(|| {
                         if let Err(e) = agents::run() {
                             emit("activities", Err(e))
