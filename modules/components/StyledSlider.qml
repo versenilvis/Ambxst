@@ -170,7 +170,7 @@ Item {
                 height: parent.height * heightMultiplier
                 lineWidth: root.thickness
                 fullLength: parent.width
-                visible: root.wavy
+                visible: root.wavy && hSliderItem.opacity > 0
                 z: 1
             }
             Rectangle {
@@ -260,7 +260,7 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width * heightMultiplier
-                visible: root.wavy
+                visible: root.wavy && vSliderItem.opacity > 0
                 WavyLine {
                     id: vWavyFill
                     anchors.centerIn: parent

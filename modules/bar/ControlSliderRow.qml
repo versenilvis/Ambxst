@@ -159,9 +159,6 @@ Item {
                 fullLength: sliderContainer.width
                 visible: root.wavy
                 z: 1
-                FrameAnimation {
-                    running: visible
-                }
             }
 
             Rectangle {

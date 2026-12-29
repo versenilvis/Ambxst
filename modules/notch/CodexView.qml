@@ -65,15 +65,13 @@ Item {
             id: shine
             property real phase: 0
             fragmentShader: "codex_shine.frag.qsb"
-            UniformAnimator {
-                target: shine
-                uniform: "phase"
-                from: 0
-                to: 1
-                duration: 2000
-                loops: Animation.Infinite
+            // Keep the two-second sweep independent of display refresh and missed ticks.
+            Timer {
+                interval: 32
+                repeat: true
                 running: status.layer.enabled
-                easing.type: Easing.Linear
+                triggeredOnStart: true
+                onTriggered: shine.phase = (Date.now() % 2000) / 2000
             }
         }
     }

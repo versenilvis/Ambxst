@@ -53,7 +53,9 @@ Item {
             Timer {
                 id: animationTimer
                 interval: 16
-                running: Config.performance.wavyLine && root.visible
+                running: shaderContainer.visible && root.Window.window?.visible === true
+                    && root.width > 0 && root.height > 0 && root.speed !== 0
+                    && root.amplitudeMultiplier !== 0 && Config.animDuration > 0
                 repeat: true
                 onTriggered: {
                     var deltaTime = interval / 1000.0;

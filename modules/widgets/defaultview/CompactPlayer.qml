@@ -60,7 +60,6 @@ Item {
         radius: Styling.radius(-4)
 
         WavyLine {
-            id: noPlayerWavyLine
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
@@ -79,9 +78,6 @@ Item {
                     duration: Config.animDuration
                     easing.type: Easing.OutQuart
                 }
-            }
-            FrameAnimation {
-                running: noPlayerWavyLine.visible
             }
         }
 

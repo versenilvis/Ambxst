@@ -129,7 +129,6 @@ StyledRect {
                 visible: !MprisController.activePlayer
 
                 WavyLine {
-                    id: noPlayerWavyLine
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
@@ -151,9 +150,6 @@ StyledRect {
                         }
                     }
 
-                    FrameAnimation {
-                        running: noPlayerWavyLine.visible
-                    }
                 }
             }
 
