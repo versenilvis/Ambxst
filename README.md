@@ -43,7 +43,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/versenilvis/Ambxst/main/inst
 
 1. Detects your distribution (Arch, Fedora, Debian/Ubuntu, openSUSE, NixOS).
 2. Installs required system tools and libraries (Hyprland, QuickShell, Rust/Cargo, pamixer, cliphist, hyprpicker, hypridle, hyprlock, grimblast).
-3. Compiles the high performance Rust backend daemon (`ambxst-daemon`) located in `ambxst-daemon/`.
+3. Builds the Rust daemon, screenshot helper and shell services worker from `ambxst-daemon/`.
 4. Creates executable symlinks for `ambxst` in `~/.local/bin` and `/usr/local/bin`.
 5. Prepares configuration directories in `~/.config/Ambxst`.
 
@@ -52,7 +52,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/versenilvis/Ambxst/main/inst
 * [QuickShell](https://github.com/quickshell-mirror/quickshell)
 * [Hyprland](https://hyprland.org)
 * [Rust & Cargo](https://www.rust-lang.org/) (for compiling `ambxst-daemon`)
+* libical with development files for the calendar backend
 * Fonts: `Inter`, `JetBrainsMono Nerd Font`
+
+The QML services share a private JSON pipe to `ambxst-services` for shell state, notification history, calendar events, agent status and downloads. See the [backend benchmarks](docs/backend-benchmarks.md) for the comparison and reproduction steps.
 
 ---
 
