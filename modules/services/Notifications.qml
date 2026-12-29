@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Notifications
 import "../notifications" as Notif
 
@@ -12,20 +11,8 @@ Singleton {
 
     readonly property int maxStoredNotifications: 50
 
-    function notifToJSON(notif) {
-        return {
-            "id": notif.id,
-            "actions": notif.actions,
-            "appIcon": notif.appIcon || "",
-            "appName": notif.appName,
-            "body": notif.body,
-            "image": notif.image || "",
-            "summary": notif.summary,
-            "time": notif.time,
-            "urgency": notif.urgency,
-            "isCached": notif.isCached
-        };
-    }
+    property bool historyReady: false
+    property var earlyNotifications: []
 
     component NotifTimer: Timer {
         required property int id
@@ -84,16 +71,6 @@ Singleton {
     Component {
         id: notifTimerComponent
         NotifTimer {}
-    }
-
-    FileView {
-        id: notifFileView
-        path: Quickshell.dataPath("notifications.json")
-        onLoaded: loadNotifications()
-    }
-
-    function stringifyList(list) {
-        return JSON.stringify(list.map(notif => notifToJSON(notif)), null, 2);
     }
 
     function jsonToNotif(json) {
@@ -216,55 +193,46 @@ Singleton {
                     for (const key of fields) {
                         if (String(notif[key]) === url) notif[key] = png;
                     }
-                    root.saveNotifications();
+                    root.saveNotifications(notif);
                 }
             });
         }
     }
 
-    function saveNotifications() {
-        // Limitar notificaciones almacenadas a 5 por summary para evitar almacenamiento excesivo
-        const limitedList = trimStoredNotifications(limitNotificationsPerSummary(root.list.filter(n => n.id >= 0)));
-        notifFileView.setText(stringifyList(limitedList));
+    function saveNotifications(changed) {
+        if (!historyReady) return;
+        const stored = root.list.filter(n => n.id >= 0);
+        ShellServices.send({service: "history", op: "sync", ids: stored.map(n => n.id),
+            updates: changed ? [changed] : stored});
     }
 
-    function limitNotificationsPerSummary(notifications) {
-        var groups = {};
-
-        notifications.forEach(notif => {
-            const key = notif.appName + '|' + (notif.summary || '');
-            if (!groups[key]) {
-                groups[key] = [];
+    Connections {
+        target: ShellServices
+        function onStopped() {
+            if (root.historyReady) root.saveNotifications();
+            else ShellServices.send({service: "history", op: "load"});
+        }
+        function onReply(service, data) {
+            if (service !== "history") return;
+            if (data.error) {
+                console.warn("Notification history:", data.error);
+                if (!root.historyReady) root.finishLoading([], 0, false);
+            } else if (data.items) {
+                root.finishLoading(data.items, data.offset, true);
             }
-            groups[key].push(notif);
-        });
-
-        const limitedNotifications = [];
-        for (const key in groups) {
-            const group = groups[key];
-            group.sort((a, b) => b.time - a.time);
-            limitedNotifications.push(...group.slice(0, 5));
         }
-
-        return limitedNotifications;
     }
 
-    function loadNotifications() {
-        try {
-            const data = JSON.parse(notifFileView.text());
-            root.list = trimStoredNotifications(data.map(jsonToNotif));
-            // Set idOffset to max id + 1
-            let maxId = 0;
-            root.list.forEach(notif => {
-                if (notif.id > maxId)
-                    maxId = notif.id;
-            });
-            root.idOffset = maxId + 1;
-        } catch (e) {
-            console.log("No saved notifications or error loading:", e);
-            root.list = [];
-            root.idOffset = 0;
+    function finishLoading(items, offset, writable) {
+        root.idOffset = offset;
+        root.list = items.map(jsonToNotif).concat(root.list);
+        historyReady = writable;
+        const pending = earlyNotifications || [];
+        earlyNotifications = null;
+        for (const notification of pending) {
+            if (notification) root.acceptNotification(notification);
         }
+        root.initDone();
     }
 
     onListChanged: {
@@ -355,34 +323,41 @@ Singleton {
             }
 
             notification.tracked = true;
-            const newNotifObject = notificationToObject(notification);
-
-            const match = newNotifObject.completionAgent === "Codex"
-                ? root.matchCodex(newNotifObject.summary, true) : null;
-            const timeout = notification.expireTimeout;
-            if (!root.popupInhibited && !match?.popupId)
-                root.showPopup(newNotifObject, timeout);
-
-            // Upgrade a visible fallback in place. Never reopen an already dismissed banner.
-            Qt.callLater(() => {
-                const index = match?.popupId
-                    ? root.list.findIndex(n => n.id === match.popupId && n.popup) : -1;
-                const next = root.list.slice();
-                if (index >= 0) {
-                    root.destroyTimer(match.popupId);
-                    newNotifObject.replacesPopupId = match.popupId;
-                    if (!root.popupInhibited) root.showPopup(newNotifObject, timeout);
-                    next[index] = newNotifObject;
-                } else {
-                    next.push(newNotifObject);
-                }
-                root.list = trimStoredNotifications(next);
-                root.cacheImages(newNotifObject);
-                saveNotifications();
-            });
-
-            root.notify(newNotifObject);
+            if (root.earlyNotifications !== null)
+                root.earlyNotifications.push(notification);
+            else
+                root.acceptNotification(notification);
         }
+    }
+
+    function acceptNotification(notification) {
+        const newNotifObject = notificationToObject(notification);
+
+        const match = newNotifObject.completionAgent === "Codex"
+            ? root.matchCodex(newNotifObject.summary, true) : null;
+        const timeout = notification.expireTimeout;
+        if (!root.popupInhibited && !match?.popupId)
+            root.showPopup(newNotifObject, timeout);
+
+        // Upgrade a visible fallback in place. Never reopen an already dismissed banner.
+        Qt.callLater(() => {
+            const index = match?.popupId
+                ? root.list.findIndex(n => n.id === match.popupId && n.popup) : -1;
+            const next = root.list.slice();
+            if (index >= 0) {
+                root.destroyTimer(match.popupId);
+                newNotifObject.replacesPopupId = match.popupId;
+                if (!root.popupInhibited) root.showPopup(newNotifObject, timeout);
+                next[index] = newNotifObject;
+            } else {
+                next.push(newNotifObject);
+            }
+            root.list = trimStoredNotifications(next);
+            root.cacheImages(newNotifObject);
+            saveNotifications(newNotifObject);
+        });
+
+        root.notify(newNotifObject);
     }
 
     function trimStoredNotifications(notifications) {
@@ -565,7 +540,6 @@ Singleton {
     }
 
     Component.onCompleted: {
-        notifFileView.reload();
-        root.initDone();
+        ShellServices.send({service: "history", op: "load"});
     }
 }

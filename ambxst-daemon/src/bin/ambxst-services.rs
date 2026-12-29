@@ -3,6 +3,9 @@ use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
+#[path = "../services/history.rs"]
+mod history;
+
 type Result<T> = std::result::Result<T, String>;
 
 fn load(path: &Path, default: Value) -> Result<Value> {
@@ -54,7 +57,9 @@ fn emit(service: &str, result: Result<Value>) {
 
 fn main() -> io::Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let _data_dir = PathBuf::from(args.next().expect("data directory"));
+    let data_dir = PathBuf::from(args.next().expect("data directory"));
+    let history_file = data_dir.join("notifications.json");
+    let mut history = history::History::default();
     let state_file = PathBuf::from(args.next().expect("state directory")).join("states.json");
     for line in io::stdin().lock().lines() {
         let Ok(request) = serde_json::from_str::<Value>(&line?) else {
@@ -63,6 +68,7 @@ fn main() -> io::Result<()> {
         };
         let service = request["service"].as_str().unwrap_or_default();
         let result = match service {
+            "history" => history.handle(&history_file, &request),
             "state" => state(&state_file, &request),
             _ => Err("Unknown service".into()),
         };
