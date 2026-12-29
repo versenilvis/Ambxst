@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 Singleton {
     id: root
@@ -12,8 +11,7 @@ Singleton {
     property var rules: ({})
     property string message: ""
     property bool busy: false
-    property bool ready: false
-    property var queue: []
+    readonly property bool ready: ShellServices.ready
     signal saved()
     signal openDay(date day)
 
@@ -34,11 +32,7 @@ Singleton {
     }
 
     function send(request) {
-        if (!ready) {
-            queue.push(request);
-            return;
-        }
-        worker.write(JSON.stringify(request) + "\n");
+        ShellServices.send(Object.assign({service: "calendar"}, request));
     }
 
     function change(request) {
@@ -77,26 +71,19 @@ Singleton {
         }
     }
 
-    Process {
-        id: worker
-        command: ["python3", "-B", Quickshell.shellDir + "/scripts/calendar_store.py",
-            Quickshell.dataPath("calendar.json")]
-        stdinEnabled: true
-        running: true
-        onStarted: {
-            root.ready = true;
-            root.send({op: "tick"});
-            for (const request of root.queue) root.send(request);
-            root.queue = [];
+    Component.onCompleted: send({op: "tick"})
+
+    Connections {
+        target: ShellServices
+        function onReply(service, data) {
+            if (service === "calendar") root.receive(data);
         }
-        stdout: SplitParser {
-            onRead: line => root.receive(JSON.parse(line))
-        }
-        onExited: code => {
-            root.ready = false;
+        function onStopped() {
+            if (root.busy) root.message = "Calendar interrupted. Check the event before retrying.";
             root.busy = false;
-            root.message = "Calendar unavailable. Check the calendar file and restart the shell.";
-            console.warn("Calendar worker stopped", code);
+            root.send({op: "tick"});
+            for (const month of Object.keys(root.months))
+                root.send({op: "month", month});
         }
     }
 

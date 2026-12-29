@@ -35,6 +35,7 @@ name = "ambxst-daemon"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "chrono",
  "fff-search",
  "futures",
  "futures-util",
@@ -375,6 +376,15 @@ name = "cfg-if"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
+
+[[package]]
+name = "chrono"
+version = "0.4.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
+dependencies = [
+ "num-traits",
+]
 
 [[package]]
 name = "concurrent-queue"

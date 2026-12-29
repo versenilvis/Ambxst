@@ -6,6 +6,11 @@ use std::path::{Path, PathBuf};
 #[path = "../services/history.rs"]
 mod history;
 
+#[path = "../services/calendar.rs"]
+mod calendar;
+#[path = "../services/ical.rs"]
+mod ical;
+
 type Result<T> = std::result::Result<T, String>;
 
 fn load(path: &Path, default: Value) -> Result<Value> {
@@ -43,11 +48,17 @@ fn state(path: &Path, req: &Value) -> Result<Value> {
     }
 }
 
-fn emit(service: &str, result: Result<Value>) {
-    let data = result.unwrap_or_else(|error| json!({"error":error}));
-    let msg = json!({"service":service,"data":data});
+fn publish(service: &str, data: &impl serde::Serialize) {
+    #[derive(serde::Serialize)]
+    struct Message<'a, T> {
+        service: &'a str,
+        data: T,
+    }
+    let mut bytes = serde_json::to_vec(&Message { service, data }).expect("JSON service response");
+    bytes.push(b'\n');
     let mut output = io::stdout().lock();
-    if writeln!(output, "{msg}")
+    if output
+        .write_all(&bytes)
         .and_then(|_| output.flush())
         .is_err()
     {
@@ -55,9 +66,20 @@ fn emit(service: &str, result: Result<Value>) {
     }
 }
 
+fn emit(service: &str, result: Result<Value>) {
+    publish(
+        service,
+        &result.unwrap_or_else(|error| json!({"error":error})),
+    );
+}
+
 fn main() -> io::Result<()> {
     let mut args = std::env::args_os().skip(1);
     let data_dir = PathBuf::from(args.next().expect("data directory"));
+    // Recurrence expansion must not hold up notifications or state writes.
+    let (calendar_tx, calendar_rx) = std::sync::mpsc::sync_channel(64);
+    let calendar_path = data_dir.join("calendar.json");
+    let calendar_thread = std::thread::spawn(move || calendar::run(calendar_path, calendar_rx));
     let history_file = data_dir.join("notifications.json");
     let mut history = history::History::default();
     let state_file = PathBuf::from(args.next().expect("state directory")).join("states.json");
@@ -68,12 +90,20 @@ fn main() -> io::Result<()> {
         };
         let service = request["service"].as_str().unwrap_or_default();
         let result = match service {
+            "calendar" => {
+                if calendar_tx.send(request).is_err() {
+                    emit("calendar", Err("Calendar worker unavailable".into()));
+                }
+                continue;
+            }
             "history" => history.handle(&history_file, &request),
             "state" => state(&state_file, &request),
             _ => Err("Unknown service".into()),
         };
         emit(service, result);
     }
+    drop(calendar_tx);
+    let _ = calendar_thread.join();
     Ok(())
 }
 

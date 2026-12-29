@@ -99,7 +99,7 @@ install_dependencies() {
 			kf6-syntax-highlighting kf6-breeze-icons hicolor-icon-theme polkit-kde
 
 			# Build & Backend
-			rust cargo openssl-devel pkgconf-pkg-config
+			rust cargo openssl-devel pkgconf-pkg-config libical-devel
 
 			# Tools
 			brightnessctl ddcutil fontconfig grim slurp ImageMagick jq sqlite upower

@@ -63,7 +63,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/versenilvis/Ambxst/main/inst
 Open the clock and select a day or use **+** for today. Write a note, switch to
 **Event** to schedule an appointment or use the down arrow to import an
 `.ics` file (up to 10 MB). Import copies events locally and updates matching UIDs
-when you import again. It requires PyGObject and libical-glib.
+when you import again. It requires libical.
 
 Both reminders start off, even if the file contains alarms. Choose a fixed local
 time on the event date, a lead time of 1–1440 minutes, or both. Each reminder
