@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
+import Quickshell.Widgets
 import qs.modules.theme
 import qs.modules.components
 import qs.modules.corners
@@ -222,6 +223,50 @@ Item {
                 NumberAnimation {
                     duration: Config.animDuration
                     easing.type: Easing.OutQuart
+                }
+            }
+        }
+
+        Loader {
+            id: backdropLoader
+            anchors.fill: parent
+            readonly property string artwork: stackViewInternal.currentItem?.backdropUrl ?? ""
+            active: visible && artwork !== ""
+            sourceComponent: ClippingRectangle {
+                topLeftRadius: notchRect.topLeftRadius
+                topRightRadius: notchRect.topRightRadius
+                bottomLeftRadius: notchRect.bottomLeftRadius
+                bottomRightRadius: notchRect.bottomRightRadius
+                color: "transparent"
+                opacity: cover.status === Image.Ready ? 1 : 0
+                Behavior on opacity {
+                    NumberAnimation { duration: Config.animDuration / 2 }
+                }
+
+                Image {
+                    id: cover
+                    anchors.fill: parent
+                    source: backdropLoader.artwork
+                    sourceSize: Qt.size(144, 144)
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectCrop
+                    visible: false
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: cover
+                    blurEnabled: true
+                    blurMax: 64
+                    blur: 1
+                    saturation: 0.5
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: Qt.alpha(Colors.background, 0.98) }
+                        GradientStop { position: 0.58; color: Qt.alpha(Colors.background, 0.56) }
+                        GradientStop { position: 1; color: Qt.alpha(Colors.background, 0.32) }
+                    }
                 }
             }
         }

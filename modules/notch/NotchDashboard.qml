@@ -1,67 +1,52 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.modules.design as UI
 import qs.modules.services
 import qs.modules.theme
-import qs.config
 
 Item {
     id: root
 
+    // Keep the selector under the pointer even when the active timer collapses.
+    readonly property int panelHeight: 154
     implicitWidth: Math.min(408, Screen.width - 64)
-    implicitHeight: panel.height + navigation.height + 16
+    implicitHeight: panelHeight + navigation.height + UI.Design.inset
 
-    Component { id: media; MediaPanel {} }
+    Component { id: media; MediaPanel { implicitHeight: root.panelHeight } }
     Component { id: focusPanel; PomodoroPanel {} }
     Component { id: hydration; HydrationPanel {} }
 
     readonly property var pages: [
-        { key: "media", title: "Media", icon: Icons.headphones, view: media, tint: Colors.primary },
-        { key: "focus", title: "Pomodoro", icon: Icons.timer, view: focusPanel, tint: Pomodoro.accent },
-        { key: "hydration", title: "Hydration", icon: Icons.drop, view: hydration, tint: Colors.cyan }
+        { key: "media", title: "Media", icon: Icons.play, view: media },
+        { key: "focus", title: "Pomodoro", icon: Icons.timer, view: focusPanel },
+        { key: "hydration", title: "Hydration", icon: Icons.drop, view: hydration }
     ]
+
+    readonly property int selectedPage: Math.max(0, pages.findIndex(page => page.key === Visibilities.shelfPage))
+
+    readonly property string backdropUrl: panel.item?.backdropUrl ?? ""
 
     Loader {
         id: panel
+        y: (root.panelHeight - height) / 2
         width: parent.width
-        sourceComponent: root.pages.find(page => page.key === Visibilities.shelfPage).view
-        onLoaded: enter.restart()
-        NumberAnimation {
-            id: enter
-            target: panel
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: Config.animDuration / 2
-            easing.type: Easing.OutCubic
-        }
+        sourceComponent: root.pages[root.selectedPage].view
     }
 
-    Rectangle {
+    UI.Segments {
         id: navigation
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        width: tabs.width + 6
-        height: tabs.height + 6
-        radius: height / 2
-        color: Qt.alpha(Colors.overBackground, 0.07)
-
-        Row {
-            id: tabs
-            anchors.centerIn: parent
-            spacing: 4
-            Repeater {
-                model: root.pages
-                NotchAction {
-                    required property var modelData
-                    active: Visibilities.shelfPage === modelData.key
-                    glyph: modelData.icon
-                    hint: modelData.title
-                    text: root.width >= 340 || active ? hint : ""
-                    accent: modelData.tint
-                    onClicked: Visibilities.shelfPage = modelData.key
-                }
-            }
-        }
+        labels: root.pages.map(page => page.title)
+        icons: root.width > 350 ? root.pages.map(page => page.icon) : []
+        current: root.selectedPage
+        pixels: Math.min(UI.Design.bodySize - 1, Math.floor(root.width / 27))
+        filledIcons: true
+        color: "#1c1c1c"
+        selection: "white"
+        selectedInk: "black"
+        inactiveInk: "white"
+        onChosen: index => Visibilities.shelfPage = root.pages[index].key
     }
 }

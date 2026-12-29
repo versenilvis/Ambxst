@@ -7,6 +7,7 @@ Rectangle {
     required property int current
     property bool reduced: false
     property var icons: []
+    property bool filledIcons: false
     property int pixels: Design.bodySize - 1
     property int cell: 0
     property int buttonFocus: Qt.StrongFocus
@@ -19,8 +20,8 @@ Rectangle {
     implicitWidth: row.width + 6
     color: Design.surface
 
-    readonly property Item active: current >= 0 && current < labels.length
-        ? row.children[current] ?? null : null
+    readonly property Item active: current >= 0 && current < buttons.count
+        ? buttons.itemAt(current) : null
     Rectangle {
         x: (root.active?.x ?? 0) + 3
         y: 3
@@ -55,6 +56,7 @@ Rectangle {
                 focusPolicy: root.buttonFocus
                 motion: root.reduced ? 0 : Design.feedbackMs
                 glyph: root.icons[index] ?? ""
+                filled: root.filledIcons
                 foreground: index === root.current ? root.selectedInk : root.inactiveInk
                 Accessible.checked: index === root.current
                 onClicked: root.chosen(index)

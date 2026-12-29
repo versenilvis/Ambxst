@@ -4,6 +4,7 @@ Glyph 1.0 Glyph.qml
 Pill 1.0 Pill.qml
 ProgressRing 1.0 ProgressRing.qml
 ResultRow 1.0 ResultRow.qml
+RulerSlider 1.0 RulerSlider.qml
 Segments 1.0 Segments.qml
 SearchField 1.0 SearchField.qml
 Surface 1.0 Surface.qml

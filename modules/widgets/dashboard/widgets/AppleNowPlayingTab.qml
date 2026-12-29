@@ -10,10 +10,11 @@ import qs.modules.services
 import qs.modules.theme
 import qs.config
 
-Rectangle {
+Item {
     id: root
 
     required property var media
+    readonly property bool compact: media.dashboardMode
     readonly property var player: media.player
     property string chooser: ""
     onVisibleChanged: if (!visible) chooser = ""
@@ -42,7 +43,6 @@ Rectangle {
             + ":" + String(n % 60).padStart(2, "0");
     }
 
-    color: Colors.background
     ColorQuantizer {
         id: palette
         source: root.visible && artwork.status === Image.Ready ? artwork.source : ""
@@ -73,9 +73,10 @@ Rectangle {
         maximumLineCount: 1
     }
     component PlayerAction: NotchAction {
+        accent: root.accent
         ink: Colors.overBackground
         Layout.fillWidth: true
-        Layout.preferredWidth: 44
+        Layout.preferredWidth: Math.min(44, (root.width - 28) / 5)
         Layout.preferredHeight: 44
     }
 
@@ -83,8 +84,8 @@ Rectangle {
         id: cover
         visible: !root.chooser
         x: 13
-        y: 13
-        width: Math.min(66, root.height - 104)
+        y: root.compact ? 3 : 13
+        width: root.compact ? 56 : Math.min(66, root.height - 104)
         height: width
         radius: Styling.radius(0)
         color: Qt.alpha(root.accent, 0.14)
@@ -92,7 +93,7 @@ Rectangle {
             id: artwork
             anchors.fill: parent
             source: root.media.mediaArtUrl
-            sourceSize: Qt.size(256, 256)
+            sourceSize: Qt.size(144, 144)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
         }
@@ -147,7 +148,7 @@ Rectangle {
         anchors.leftMargin: 16
         anchors.rightMargin: 16
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 66
+        anchors.bottomMargin: root.compact ? 61 : 66
         height: 22
         spacing: 9
         LabelText {
@@ -171,7 +172,7 @@ Rectangle {
             hoverEnabled: true
             padding: 0
             to: root.duration || 1
-            value: root.player?.position ?? 0
+            value: Math.min(to, Math.max(0, root.player?.position ?? 0))
             onPressedChanged: {
                 if (!pressed && enabled && root.player?.canSeek) root.player.position = value;
             }
@@ -262,7 +263,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 10
+        anchors.bottomMargin: root.compact ? 2 : 10
         spacing: 0
         anchors.leftMargin: 14
         anchors.rightMargin: 14

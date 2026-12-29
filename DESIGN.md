@@ -47,6 +47,7 @@ desktop services. The host supplies data, owns selection and handles commands.
 | `Segments` | Bind `labels` and `current`, optionally `icons`. Handle `chosen(index)` in the owner. |
 | `SearchField` | Bind `placeholder`, observe `text`, handle `step(direction)` and `accepted()`. Clear returns focus to the editor. |
 | `ResultRow` | Pass `text`, `detail`, `current` and optional `logo`, `glyph`, `swatch` or `pinned`. Map service data at the call site. |
+| `RulerSlider` | Bind `value` and `to`, set an accessible name, and use `preview` (a fraction) while `previewing`. Commit seeks on release and volume changes on move. |
 | `ProgressRing` | Pass a fraction from 0 to 1 and `tint`. Keep unknown progress on a separate indeterminate track. |
 
 Example inside a panel with a local selection property:

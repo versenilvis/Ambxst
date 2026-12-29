@@ -31,6 +31,37 @@ TestCase {
         Design.motion = 300;
         Design.bodySize = 14;
     }
+    Component {
+        id: directEntry
+        Segments {
+            labels: ["Media", "Pomodoro", "Hydration"]
+            current: 2
+        }
+    }
+
+    function test_segments_direct_entry() {
+        const selector = createTemporaryObject(directEntry, test);
+        verify(selector !== null);
+        tryVerify(() => selector.active instanceof Pill);
+        compare((selector.active as Pill).text, "Hydration");
+        verify(selector.active.width > 0);
+    }
+
+    function test_segments_filled_icons() {
+        const selector = createTemporaryObject(directEntry, test, {
+            current: 0, icons: [Symbols.play, Symbols.clock, Symbols.bell]
+        });
+        tryVerify(() => selector.active instanceof Pill);
+        const media = selector.active as Pill;
+        compare(media.glyph, Symbols.play);
+        verify(!media.filled);
+        selector.filledIcons = true;
+        verify(media.filled);
+        selector.current = 1;
+        verify((selector.active as Pill).filled);
+        verify(media.filled);
+    }
+
     function test_segments_preserve_search_focus() {
         tabs.buttonFocus = Qt.NoFocus;
         query.forceActiveFocus();

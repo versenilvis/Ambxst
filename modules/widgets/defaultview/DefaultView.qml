@@ -44,6 +44,9 @@ Item {
 
     readonly property bool expandedState: contentHoverHandler.hovered || notchHovered || isNavigating || Visibilities.playerMenuOpen
 
+    readonly property string backdropUrl: expandedState && notchMedia.visible && notchMedia.hasValidPlayer
+        && !hasActiveNotifications && !notchEvents.active ? notchMedia.mediaArtUrl : ""
+
     property real mainRowMargin: (Config.notchTheme === "island" && hasActiveNotifications) ? 64 : 16
 
     Behavior on mainRowMargin {

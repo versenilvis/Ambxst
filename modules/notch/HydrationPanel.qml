@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import qs.modules.design as UI
 import qs.modules.services
 import qs.modules.theme
 import qs.modules.widgets.hydration
@@ -48,18 +49,39 @@ Item {
         Row {
             width: parent.width
             y: 55
-            spacing: 6
+            spacing: glasses.count > 15 ? 3 : 6
             Repeater {
                 id: glasses
                 model: Math.min(30, Math.max(1, HydrationService.dailyGoal))
                 Rectangle {
+                    id: glass
                     required property int index
+                    readonly property bool full: index < HydrationService.todayCount
+                    readonly property bool next: index === HydrationService.todayCount
                     width: (parent.width + parent.spacing) / glasses.count - parent.spacing
-                    height: 32
-                    radius: Math.min(width / 2, 8)
-                    color: root.accent
-                    opacity: index < HydrationService.todayCount ? 1 : 0.18
-                    Behavior on opacity { NumberAnimation { duration: Config.animDuration / 2 } }
+                    height: 34
+                    radius: Math.min(width / 2, 10)
+                    color: Qt.alpha(root.accent, next ? 0.18 : 0.08)
+                    border.color: next ? Qt.alpha(root.accent, 0.62) : "transparent"
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: glass.full ? parent.height : 0
+                        radius: parent.radius
+                        color: root.accent
+                        Behavior on height {
+                            enabled: root.visible && UI.Design.motion > 0
+                            NumberAnimation { duration: UI.Design.slideMs; easing.type: Easing.OutCubic }
+                        }
+                    }
+                    UI.Glyph {
+                        anchors.centerIn: parent
+                        visible: glass.width >= 22 && (glass.full || glass.next)
+                        text: glass.full ? Icons.accept : Icons.drop
+                        size: 15
+                        color: glass.full ? "#071417" : root.accent
+                    }
                 }
             }
         }
@@ -101,7 +123,11 @@ Item {
             text: HydrationService.todayCount + " / " + HydrationService.dailyGoal
             Accessible.name: text + " glasses"
             font.family: Config.theme.font
-            font.pixelSize: Styling.fontSize(root.width < 340 ? 10 : 20)
+            width: Math.max(0, root.width - (root.width < 340 ? 182 : 214))
+            horizontalAlignment: Text.AlignRight
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Styling.fontSize(0)
+            font.pixelSize: Styling.fontSize(20)
             font.weight: Font.Bold
             font.features: {"tnum": 1}
             color: root.accent
