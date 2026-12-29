@@ -125,18 +125,10 @@ def scan(previous):
     return sessions, completed
 
 
-if __name__ == "__main__":
-    sessions = {}
-    last = None
-    while True:
-        sessions, completed = scan(sessions)
-        active = [s for s in sessions.values() if s.active]
-        latest = max(active, key=lambda s: s.changed, default=Session())
-        label = latest.label
-        if not latest.in_tool and label != THINKING and time.time() - latest.changed >= HOLD_SECONDS:
-            label = THINKING
-        status = dict(active=len(active), label=label)
-        if status != last or completed:
-            print(json.dumps(status | dict(completed=completed)), flush=True)
-            last = status
-        time.sleep(1)
+def status(sessions):
+    active = [s for s in sessions.values() if s.active]
+    latest = max(active, key=lambda s: s.changed, default=Session())
+    label = latest.label
+    if not latest.in_tool and label != THINKING and time.time() - latest.changed >= HOLD_SECONDS:
+        label = THINKING
+    return dict(active=len(active), label=label)

@@ -29,43 +29,6 @@ Singleton {
         if (window) window.activate();
     }
 
-    Process {
-        running: true
-        command: ["python3", Quickshell.shellDir + "/scripts/watch_codex.py"]
-        stdout: SplitParser {
-            onRead: line => {
-                const status = JSON.parse(line);
-                if (status.completed?.length) {
-                    root.lastCodexCompletion = Date.now();
-                    for (const title of status.completed)
-                        Notifications.codexFinished(title);
-                }
-                root.codexTasks = status.active;
-                root.codexStatus = status.label;
-            }
-        }
-        onExited: code => {
-            root.codexTasks = 0;
-            if (code) console.warn("Codex watcher stopped", code);
-        }
-    }
-
-    Process {
-        running: true
-        command: ["python3", Quickshell.shellDir + "/scripts/watch_antigravity.py"]
-        stdout: SplitParser {
-            onRead: line => {
-                const status = JSON.parse(line);
-                root.antigravityTasks = status.active;
-                root.antigravityStatus = status.label;
-            }
-        }
-        onExited: code => {
-            root.antigravityTasks = 0;
-            if (code) console.warn("Antigravity watcher stopped", code);
-        }
-    }
-
     property int downloads: 0
     property real progress: -1
     property real bytes: 0
@@ -106,11 +69,22 @@ Singleton {
 
     Process {
         running: true
-        command: ["python3", Quickshell.shellDir + "/scripts/watch_downloads.py"]
+        command: ["python3", "-B", Quickshell.shellDir + "/scripts/watch_activities.py"]
         stdout: SplitParser {
             onRead: line => {
                 const data = JSON.parse(line);
-                if (data.url) {
+                if (data.agent === "codex") {
+                    if (data.completed?.length) {
+                        root.lastCodexCompletion = Date.now();
+                        for (const title of data.completed)
+                            Notifications.codexFinished(title);
+                    }
+                    root.codexTasks = data.active;
+                    root.codexStatus = data.label;
+                } else if (data.agent === "antigravity") {
+                    root.antigravityTasks = data.active;
+                    root.antigravityStatus = data.label;
+                } else if (data.url) {
                     root.announce({title: data.name, url: data.url,
                         detail: root.sizeLabel(data.size) + " · " + data.folder});
                 } else {
@@ -121,8 +95,10 @@ Singleton {
             }
         }
         onExited: code => {
+            root.codexTasks = 0;
+            root.antigravityTasks = 0;
             root.downloads = 0;
-            if (code) console.warn("Download watcher stopped. Check PyGObject and Downloads directory.", code);
+            if (code) console.warn("Activity watcher stopped. Check PyGObject.", code);
         }
     }
 }

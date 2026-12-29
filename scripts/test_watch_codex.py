@@ -51,6 +51,21 @@ class CodexWatcherTest(unittest.TestCase):
         self.assertEqual(completed, ["Wallpaper preview"])
         self.assertEqual(watcher.scan(sessions)[1], [])
 
+    def test_partial_large_record_preserves_offset(self):
+        self.emit("task_started")
+        sessions, _ = watcher.scan(None)
+        offset = sessions[self.log].offset
+        with self.log.open("a") as log:
+            log.write("x" * 200000)
+        sessions, _ = watcher.scan(sessions)
+        self.assertEqual(sessions[self.log].offset, offset)
+        with self.log.open("a") as log:
+            log.write("\n")
+        self.emit("task_complete")
+        sessions, completed = watcher.scan(sessions)
+        self.assertEqual(completed, ["Wallpaper preview"])
+        self.assertEqual(sessions[self.log].offset, self.log.stat().st_size)
+
     def test_resuming_idle_thread_skips_history(self):
         self.emit("task_started", "task_complete")
         os.utime(self.log, (1, 1))

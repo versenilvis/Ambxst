@@ -1,4 +1,5 @@
 mod sys_resources;
+mod recorder;
 mod desktop;
 mod usage;
 mod watchdog;
@@ -114,10 +115,11 @@ struct AppState {
     clients: Vec<mpsc::UnboundedSender<String>>,
     clipboard_mgr: Option<Arc<clipboard::ClipboardManager>>,
     app_searcher: app_search::AppSearcher,
-    file_searcher: file_search::FileSearcher,
+    file_searcher: Arc<tokio::sync::Mutex<file_search::FileSearcher>>,
     emoji_mgr: Arc<emoji::EmojiManager>,
     power_mgr: Arc<power_profile::PowerProfileManager>,
     resources_active: bool,
+    recording: Option<String>,
 }
 
 type SharedState = Arc<Mutex<AppState>>;
@@ -225,10 +227,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         clients: Vec::new(),
         clipboard_mgr: None,
         app_searcher: app_search::AppSearcher::new(),
-        file_searcher: file_search::FileSearcher::new(),
+        file_searcher: Default::default(),
         emoji_mgr: emoji_mgr.clone(),
         power_mgr: power_mgr.clone(),
         resources_active: false,
+        recording: None,
     }));
 
     init_clipboard_if_needed(&state, None, None);
@@ -255,6 +258,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("failed to start desktop watcher: {}", e);
     }
     let desktop_watcher = Arc::new(desktop_watcher);
+
+    let recorder_state = state.clone();
+    tokio::spawn(async move {
+        let mut monitor = recorder::Recorder::default();
+        let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(1));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            if recorder_state.lock().unwrap().clients.is_empty() {
+                continue;
+            }
+            let elapsed = monitor.elapsed();
+            let mut s = recorder_state.lock().unwrap();
+            if s.recording != elapsed {
+                s.recording = elapsed;
+                let msg = serde_json::json!({"type": "recording", "data": s.recording});
+                broadcast_message(&mut s.clients, msg.to_string());
+            }
+        }
+    });
 
     // spawn resource monitor loop (on-demand when a UI consumer is visible)
     let state_clone = state.clone();
@@ -359,6 +382,8 @@ async fn handle_client(
     {
         let mut s = state.lock().unwrap();
         s.clients.push(client_tx.clone());
+        let recording = serde_json::json!({"type": "recording", "data": s.recording});
+        let _ = client_tx.send(format!("{recording}\n"));
 
         // send initial desktop items
         let event = ServerEvent {
@@ -433,6 +458,7 @@ async fn handle_client(
         }
     });
 
+    let mut file_query: Option<tokio::task::JoinHandle<()>> = None;
     // read incoming commands from client
     while let Ok(Some(line)) = lines.next_line().await {
         if let Ok(cmd) = serde_json::from_str::<ClientCommand>(&line) {
@@ -490,17 +516,25 @@ async fn handle_client(
                     }
                 }
                 ClientCommand::SearchFiles { query } => {
-                    let results = {
-                        let s = state.lock().unwrap();
-                        s.file_searcher.search(&query, 50)
-                    };
-                    let event = ServerEvent {
-                        r#type: "file_search_results".to_string(),
-                        data: results,
-                    };
-                    if let Ok(msg) = serde_json::to_string(&event) {
-                        let _ = client_tx.send(format!("{}\n", msg));
+                    if let Some(pending) = file_query.take() {
+                        pending.abort();
                     }
+                    let searcher = state.lock().unwrap().file_searcher.clone();
+                    let tx = client_tx.clone();
+                    file_query = Some(tokio::spawn(async move {
+                        // Superseded queries can be cancelled while the first scan runs.
+                        let mut picker = searcher.lock_owned().await;
+                        let result = tokio::task::spawn_blocking(move || picker.search(&query, 50)).await;
+                        if let Ok(data) = result {
+                            let event = ServerEvent {
+                                r#type: "file_search_results".to_string(),
+                                data,
+                            };
+                            if let Ok(msg) = serde_json::to_string(&event) {
+                                let _ = tx.send(format!("{msg}\n"));
+                            }
+                        }
+                    }));
                 }
                 ClientCommand::SearchEmojis { query, limit } => {
                     let emoji_mgr = {

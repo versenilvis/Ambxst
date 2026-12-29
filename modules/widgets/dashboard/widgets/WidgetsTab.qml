@@ -1192,7 +1192,8 @@ Rectangle {
                     anchors.centerIn: parent
                     visible: appsModel.count === 0 && (appLauncher.searchText.length > 0 || appLauncher.filesMode)
                     text: appLauncher.filesMode
-                        ? (appLauncher.searchText.length > 0 ? "No files found" : "Type to search files…")
+                        ? (FileSearch.searching ? "Searching files…"
+                           : appLauncher.searchText.length > 0 ? "No files found" : "Type to search files…")
                         : "No applications found"
                     font.family: Styling.defaultFont
                     font.pixelSize: Styling.fontSize(0)

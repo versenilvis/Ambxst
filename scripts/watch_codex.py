@@ -12,6 +12,7 @@ EVENT = re.compile(rb'^\{[^{}]*"type":\s*"(?:event_msg|response_item)",\s*"paylo
                    rb'\{\s*"type":\s*"([^"]+)"')
 ITEM = re.compile(rb'"item":\s*\{\s*"type":\s*"([^"]+)"')
 TOOL = re.compile(rb'"name":\s*"([\w.]+)"')
+HOLD_SECONDS = 6
 IDLE_LIMIT = 15 * 60
 THINKING = "Thinking"
 TOOLS = {
@@ -116,10 +117,15 @@ def scan(previous):
             if stat.st_size > offset:
                 with path.open("rb") as log:
                     log.seek(offset)
-                    for line in log:
-                        if not line.endswith(b"\n"):
+                    while True:
+                        # Attachments may span megabytes. Only the header carries status.
+                        line = log.readline(1024)
+                        tail = line
+                        while tail and not tail.endswith(b"\n"):
+                            tail = log.readline(65536)
+                        if not tail:
                             break
-                        offset += len(line)
+                        offset = log.tell()
                         match = EVENT.match(line[:256])
                         if not match:
                             continue
@@ -144,19 +150,11 @@ def scan(previous):
     return sessions, completed
 
 
-if __name__ == "__main__":
-    sessions = None
-    last = None
-    while True:
-        sessions, completed = scan(sessions)
-        active = [s for s in sessions.values() if s.active]
-        latest = max(active, key=lambda s: s.changed, default=Session())
-        # Completed actions are brief notices, not a permanent running state.
-        label = latest.label
-        if label not in TOOLS.values() and time.time() - latest.changed >= 6:
-            label = THINKING
-        status = dict(active=len(active), label=label)
-        if status != last or completed:
-            print(json.dumps(status | dict(completed=completed)), flush=True)
-            last = status
-        time.sleep(0.4)
+def status(sessions):
+    active = [s for s in sessions.values() if s.active]
+    latest = max(active, key=lambda s: s.changed, default=Session())
+    # Completed actions are brief notices, not a permanent running state.
+    label = latest.label
+    if label not in TOOLS.values() and time.time() - latest.changed >= HOLD_SECONDS:
+        label = THINKING
+    return dict(active=len(active), label=label)

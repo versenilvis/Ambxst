@@ -246,7 +246,7 @@ pub async fn monitor_network(tx: mpsc::Sender<String>) -> Result<(), Box<dyn std
     let mut stream = MessageStream::from(&connection);
 
     while let Some(msg) = stream.next().await {
-        if msg.is_err() {
+        if !matches!(msg, Ok(m) if m.message_type() == zbus::MessageType::Signal) {
             continue;
         }
         // coalesce bursty NetworkManager signals

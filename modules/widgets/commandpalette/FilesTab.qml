@@ -190,7 +190,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 visible: resultsList.count === 0 && root.searchText.length > 0
-                text: "No files found"
+                text: FileSearch.searching ? "Searching files…" : "No files found"
                 font.family: Styling.defaultFont
                 font.pixelSize: Styling.fontSize(0)
                 color: Colors.outline

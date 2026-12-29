@@ -54,8 +54,8 @@ pub struct SysMonitor {
 
 impl SysMonitor {
     pub fn new() -> Self {
-        let mut sys = System::new_all();
-        sys.refresh_all();
+        let mut sys = System::new();
+        sys.refresh_cpu_usage();
         let disks = Disks::new_with_refreshed_list();
 
         let cpu_model = sys
@@ -70,22 +70,20 @@ impl SysMonitor {
         let mut gpu_names = Vec::new();
 
         // check for nvidia
-        if Command::new("nvidia-smi").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok() {
-            if let Ok(output) = Command::new("nvidia-smi")
-                .args(["--query-gpu=name", "--format=csv,noheader"])
-                .output()
-            {
-                if output.status.success() {
-                    let text = String::from_utf8_lossy(&output.stdout);
-                    let lines: Vec<&str> = text.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
-                    if !lines.is_empty() {
-                        gpu_vendor = "nvidia".to_string();
-                        gpu_count = lines.len();
-                        gpu_names = lines.iter().map(|s| s.to_string()).collect();
-                    }
+        if let Ok(output) = Command::new("nvidia-smi")
+            .args(["--query-gpu=name", "--format=csv,noheader"])
+            .output()
+        {
+            if output.status.success() {
+                gpu_names = String::from_utf8_lossy(&output.stdout)
+                    .lines().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
+                if !gpu_names.is_empty() {
+                    gpu_vendor = "nvidia".to_string();
+                    gpu_count = gpu_names.len();
                 }
             }
-        } else {
+        }
+        if gpu_count == 0 {
             // check for amd
             if let Ok(entries) = fs::read_dir("/sys/class/drm") {
                 for entry in entries.flatten() {

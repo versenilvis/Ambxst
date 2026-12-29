@@ -1,5 +1,3 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use fff_search::file_picker::{FilePicker, FilePickerOptions, FuzzySearchOptions};
@@ -15,50 +13,42 @@ pub struct FileHit {
     pub score: i32,
 }
 
-#[derive(Clone)]
+#[derive(Default)]
 pub struct FileSearcher {
     shared_picker: SharedFilePicker,
-    shared_frecency: SharedFrecency,
-    indexing_started: Arc<AtomicBool>,
+    started: bool,
 }
 
 impl FileSearcher {
-    pub fn new() -> Self {
-        let searcher = Self {
-            shared_picker: SharedFilePicker::default(),
-            shared_frecency: SharedFrecency::default(),
-            indexing_started: Arc::new(AtomicBool::new(false)),
-        };
-        searcher.start_indexing();
-        searcher
-    }
-
-    pub fn start_indexing(&self) {
-        if self.indexing_started.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
-            let shared_picker = self.shared_picker.clone();
-            let shared_frecency = self.shared_frecency.clone();
-            std::thread::spawn(move || {
-                let home_dir = std::env::var("HOME").unwrap_or_else(|_| "/home/verse".to_string());
-                let options = FilePickerOptions {
-                    base_path: home_dir,
-                    watch: true,
-                    enable_home_dir_scanning: true,
-                    ..Default::default()
-                };
-                if let Err(err) = FilePicker::new_with_shared_state(shared_picker, shared_frecency, options) {
-                    eprintln!("failed to initialize file picker: {}", err);
-                }
-            });
-        }
-    }
-
-    pub fn search(&self, query: &str, limit: usize) -> Vec<FileHit> {
+    pub fn search(&mut self, query: &str, limit: usize) -> Vec<FileHit> {
         let trimmed = query.trim();
         if trimmed.is_empty() {
             return Vec::new();
         }
 
-        self.start_indexing();
+        if !self.started {
+            let Ok(home) = std::env::var("HOME") else {
+                return Vec::new();
+            };
+            let options = FilePickerOptions {
+                base_path: home,
+                watch: true,
+                enable_home_dir_scanning: true,
+                ..Default::default()
+            };
+            if let Err(err) = FilePicker::new_with_shared_state(
+                self.shared_picker.clone(),
+                SharedFrecency::default(),
+                options,
+            ) {
+                eprintln!("failed to initialize file picker: {}", err);
+                return Vec::new();
+            }
+            self.started = true;
+        }
+        // The picker publishes its scan asynchronously. Keep the first query.
+        self.shared_picker
+            .wait_for_scan(std::time::Duration::from_secs(30));
 
         let guard = match self.shared_picker.read() {
             Ok(guard) => guard,

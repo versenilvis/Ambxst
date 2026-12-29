@@ -7,8 +7,8 @@ import Quickshell.Io
 QtObject {
     id: root
 
-    property bool isRecording: false
-    property string duration: ""
+    readonly property bool isRecording: startProcess.running || duration !== ""
+    readonly property string duration: DaemonClient.daemonConnected ? DaemonClient.recordingDuration : ""
     property string lastError: ""
     property bool canRecordDirectly: true // Default optimistic
 
@@ -44,45 +44,6 @@ QtObject {
                 root.videosDir = dir + "/Recordings";
             } else {
                 root.videosDir = Quickshell.env("HOME") + "/Videos/Recordings";
-            }
-        }
-    }
-
-    // Poll status
-    property Timer statusTimer: Timer {
-        interval: 1000
-        repeat: true
-        running: true
-        onTriggered: {
-            checkProcess.running = true
-        }
-    }
-
-    property Process checkProcess: Process {
-        id: checkProcess
-        command: ["bash", "-c", "pgrep -f 'gpu-screen-recorder' | grep -v $$ > /dev/null"]
-        onExited: exitCode => {
-            var wasRecording = root.isRecording;
-            root.isRecording = (exitCode === 0);
-            
-            if (root.isRecording && !wasRecording) {
-                console.log("[ScreenRecorder] Detected running instance.");
-            }
-
-            if (root.isRecording) {
-                timeProcess.running = true;
-            } else {
-                root.duration = "";
-            }
-        }
-    }
-
-    property Process timeProcess: Process {
-        id: timeProcess
-        command: ["bash", "-c", "pid=$(pgrep -f 'gpu-screen-recorder' | head -n 1); if [ -n \"$pid\" ]; then ps -o etime= -p \"$pid\"; fi"]
-        stdout: StdioCollector {
-            onTextChanged: {
-                root.duration = text.trim();
             }
         }
     }
@@ -154,21 +115,13 @@ QtObject {
         id: startProcess
         command: ["bash", "-c", "echo 'Error: Command not set'"]
         
-        stdout: StdioCollector {
-            onTextChanged: console.log("[ScreenRecorder] OUT: " + text)
+        stderr: SplitParser {
+            onRead: line => root.lastError = line
         }
-        stderr: StdioCollector {
-            id: stderrCollector
-            onTextChanged: {
-                console.warn("[ScreenRecorder] ERR: " + text)
-                // root.lastError = text // gpu-screen-recorder is verbose
-            }
-        }
-        
+
         onExited: exitCode => {
             console.log("[ScreenRecorder] Exited with code: " + exitCode)
             if (exitCode !== 0 && exitCode !== 130 && exitCode !== 2) { // 2 is SIGINT sometimes
-                root.isRecording = false
                 notifyErrorProcess.running = true
             } else {
                 notifySavedProcess.running = true

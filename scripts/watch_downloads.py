@@ -97,9 +97,3 @@ class Downloads:
         else:
             progress = next(iter(self.progress.values())) if len(self.progress) == 1 else -1
         print(json.dumps(dict(count=len(self.active), size=size, progress=progress)), flush=True)
-
-
-if __name__ == "__main__":
-    directory = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
-    watcher = Downloads(Path(directory) if directory else Path.home() / "Downloads")
-    GLib.MainLoop().run()

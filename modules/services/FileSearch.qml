@@ -9,6 +9,7 @@ Singleton {
     id: root
 
     property var searchResults: []
+    property bool searching: false
     property string _pendingQuery: ""
 
     property Timer searchTimer: Timer {
@@ -25,10 +26,10 @@ Singleton {
         }
 
         root._pendingQuery = query || "";
-        if (root._pendingQuery.length === 0) {
+        root.searching = root._pendingQuery.trim().length > 0;
+        if (!root.searching) {
             searchTimer.stop();
             root.searchResults = [];
-            DaemonClient.searchFiles("");
             return;
         }
 
@@ -37,6 +38,7 @@ Singleton {
 
     function clearSearch() {
         searchTimer.stop();
+        root.searching = false;
         root._pendingQuery = "";
         root.searchResults = [];
     }
@@ -47,7 +49,13 @@ Singleton {
         target: DaemonClient
 
         function onFileSearchResultsReceived(data) {
+            if (!root.searching || searchTimer.running) return;
+            root.searching = false;
             root.searchResults = data || [];
+        }
+
+        function onDaemonConnectedChanged() {
+            if (!DaemonClient.daemonConnected) root.clearSearch();
         }
     }
 }

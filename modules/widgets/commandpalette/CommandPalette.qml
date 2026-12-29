@@ -57,17 +57,6 @@ PanelWindow {
     ]
 
     readonly property bool launcherFilesMode: (widgetsLoader.item && widgetsLoader.item.filesMode) ? true : false
-    property bool _preloadClipboard: false
-
-    // preload clipboard tab during idle
-    Timer {
-        id: preloadClipboardTimer
-        interval: 1000
-        running: true
-        repeat: false
-        onTriggered: root._preloadClipboard = true
-    }
-
     // Footer hints are per tab: the palette tells you what Enter does *here*
     readonly property var tabHints: [
         [
@@ -626,7 +615,7 @@ PanelWindow {
 
                 Loader {
                     id: clipboardLoader
-                    active: root.currentTab === 1 || root._preloadClipboard
+                    active: (root.visible && root.currentTab === 1) || clipboardLoader.status === Loader.Ready
                     asynchronous: !root.visible
                     sourceComponent: ClipboardTab {
                         imageViewer: viewer
@@ -639,7 +628,6 @@ PanelWindow {
                         }
                     }
                     onLoaded: {
-                        root._preloadClipboard = true;
                         if (root.currentTab === 1) {
                             root.focusCurrentTab();
                             if (clipboardLoader.item && typeof clipboardLoader.item.resetToTop === "function") {

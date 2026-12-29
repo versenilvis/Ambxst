@@ -18,12 +18,18 @@ import qs.config
 PanelWindow {
     id: notchPanel
 
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
+    anchors.top: true
+
+    // Keep the continuously animated surface small. Reserve room for hover
+    // previews and shadows without reallocating buffers on every animation frame.
+    readonly property int previewWidth: 896
+    readonly property int previewHeight: 320
+    readonly property real contentWidth: notchRegionContainer.width
+        + 2 * Math.max(activities.leftSide.width, activities.rightSide.width)
+    implicitWidth: screenNotchOpen || contentWidth > previewWidth - 64
+        ? Screen.width : Math.min(Screen.width, previewWidth)
+    implicitHeight: screenNotchOpen || notchRegionContainer.height > previewHeight - 32
+        ? Screen.height : Math.min(Screen.height, previewHeight)
 
     readonly property bool unmapForFullscreen: activeWindowFullscreen && !screenNotchOpen && !hasAlert
         && !(Config.bar?.availableOnFullscreen ?? false)

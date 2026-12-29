@@ -19,6 +19,11 @@ Rectangle {
         width: root.mode === "Center" ? implicitWidth : root.width
         height: root.mode === "Center" ? implicitHeight : root.height
         source: WallpaperSettings.source
+        // Keep native pixels for Center and zoomed previews.
+        sourceSize: root.mode === "Center" || root.zoom > 100 || !root.width || !root.height
+            ? Qt.size(-1, -1)
+            : Qt.size(Math.ceil(root.width * Screen.devicePixelRatio),
+                      Math.ceil(root.height * Screen.devicePixelRatio))
         fillMode: {
             switch (root.mode) {
             case "Fit": return Image.PreserveAspectFit;

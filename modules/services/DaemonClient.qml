@@ -10,6 +10,7 @@ Singleton {
     // status properties
     property var socket: null
     property bool daemonConnected: false
+    property string recordingDuration: ""
 
     // incoming event signals
     signal systemResourcesReceived(var data)
@@ -81,6 +82,9 @@ Singleton {
             const event = JSON.parse(raw);
             if (event && event.type) {
                 switch (event.type) {
+                    case "recording":
+                        root.recordingDuration = event.data ?? "";
+                        break;
                     case "system_resources":
                         root.systemResourcesReceived(event.data);
                         break;
