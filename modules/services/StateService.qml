@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 /**
  * Centralized state management service
@@ -11,43 +10,27 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    property string stateFile: Quickshell.statePath("states.json")
     property var state: ({})
     property bool initialized: false
 
     signal stateLoaded()
 
-    property Process writeProcess: Process {
-        running: false
-        stdout: SplitParser {}
-    }
-
-    property Process readProcess: Process {
-        running: false
-        stdout: SplitParser {
-            onRead: data => {
-                try {
-                    const content = data ? data.trim() : "";
-                    if (content) {
-                        root.state = JSON.parse(content);
-                    } else {
-                        root.state = {};
-                    }
-                } catch (e) {
-                    console.warn("StateService: Failed to parse state file:", e);
-                    root.state = {};
-                }
+    Connections {
+        target: ShellServices
+        function onReply(service, data) {
+            if (service !== "state") return;
+            if (data.error) {
+                console.warn("StateService:", data.error);
+                return;
+            }
+            if (data.state !== undefined) {
+                root.state = data.state;
                 root.initialized = true;
                 root.stateLoaded();
             }
         }
-        onExited: code => {
-            if (code !== 0) {
-                // File doesn't exist yet
-                root.state = {};
-                root.initialized = true;
-                root.stateLoaded();
-            }
+        function onStopped() {
+            if (!root.initialized) root.load();
         }
     }
 
@@ -87,21 +70,14 @@ Singleton {
             return;
         }
 
-        try {
-            const json = JSON.stringify(root.state);
-            writeProcess.command = ["sh", "-c", `printf '%s' '${json}' > "${root.stateFile}"`];
-            writeProcess.running = true;
-        } catch (e) {
-            console.warn("StateService: Failed to save state:", e);
-        }
+        ShellServices.send({service: "state", op: "save", state: root.state});
     }
 
     /**
      * Load state from disk
      */
     function load() {
-        readProcess.command = ["cat", stateFile];
-        readProcess.running = true;
+        ShellServices.send({service: "state", op: "load"});
     }
 
     /**

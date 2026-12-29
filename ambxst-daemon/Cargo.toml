@@ -5,6 +5,7 @@ edition = "2021"
 default-run = "ambxst-daemon"
 
 [dependencies]
+tempfile = "3"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "bmp"] }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
