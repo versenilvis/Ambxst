@@ -22,14 +22,19 @@ PanelWindow {
 
     // Keep the continuously animated surface small. Reserve room for hover
     // previews and shadows without reallocating buffers on every animation frame.
+    readonly property int compactWidth: 512
     readonly property int previewWidth: 896
+    readonly property int compactHeight: 96
     readonly property int previewHeight: 320
     readonly property real contentWidth: notchRegionContainer.width
         + 2 * Math.max(activities.leftSide.width, activities.rightSide.width)
+    readonly property real contentHeight: notchRegionContainer.height + 32
+    readonly property bool compact: !screenNotchOpen && !hoverActive && !hasAlert
+        && contentWidth <= compactWidth - 64 && contentHeight <= compactHeight
     implicitWidth: screenNotchOpen || contentWidth > previewWidth - 64
-        ? Screen.width : Math.min(Screen.width, previewWidth)
-    implicitHeight: screenNotchOpen || notchRegionContainer.height > previewHeight - 32
-        ? Screen.height : Math.min(Screen.height, previewHeight)
+        ? Screen.width : Math.min(Screen.width, compact ? compactWidth : previewWidth)
+    implicitHeight: screenNotchOpen || contentHeight > previewHeight
+        ? Screen.height : Math.min(Screen.height, compact ? compactHeight : previewHeight)
 
     readonly property bool unmapForFullscreen: activeWindowFullscreen && !screenNotchOpen && !hasAlert
         && !(Config.bar?.availableOnFullscreen ?? false)
@@ -329,9 +334,6 @@ PanelWindow {
                 anchors.top: parent.top
 
                 anchors.topMargin: (Config.notchTheme === "default" ? 0 : (Config.notchTheme === "island" ? 4 : 0))
-
-                layer.enabled: true
-                layer.effect: Shadow {}
 
                 defaultViewComponent: defaultViewComponent
                 notificationViewComponent: notificationViewComponent

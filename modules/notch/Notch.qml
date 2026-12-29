@@ -44,10 +44,21 @@ Item {
         enabled: (screenNotchOpen || stackViewInternal.busy) && Config.animDuration > 0
     }
 
+    // Only the silhouette casts a shadow. Keep animated text and artwork
+    // outside this layer so they cannot invalidate the blur on every frame.
+    Item {
+        id: backgroundLayer
+        implicitWidth: notchContainer.implicitWidth
+        implicitHeight: notchContainer.implicitHeight
+        layer.enabled: Config.theme.shadowOpacity > 0
+        layer.effect: Shadow {}
+    }
+
     // StyledRect extendido que cubre todo (notch + corners) para usar como máscara
     StyledRect {
         variant: "bg"
         id: notchFullBackground
+        parent: backgroundLayer
         visible: Config.notchTheme === "default"
         anchors.centerIn: parent
         width: parent.implicitWidth
@@ -166,6 +177,7 @@ Item {
         StyledRect {
             variant: "bg"
             id: notchIslandBg
+            parent: backgroundLayer
             visible: Config.notchTheme === "island"
             anchors.fill: parent
             layer.enabled: false
@@ -174,12 +186,12 @@ Item {
             animateRadius: false // Custom animation below
             
             // Usar el islandRadius como radius base también
-            radius: parent.islandRadius
+            radius: notchRect.islandRadius
 
-            topLeftRadius: parent.topLeftRadius
-            topRightRadius: parent.topRightRadius
-            bottomLeftRadius: parent.bottomLeftRadius
-            bottomRightRadius: parent.bottomRightRadius
+            topLeftRadius: notchRect.topLeftRadius
+            topRightRadius: notchRect.topRightRadius
+            bottomLeftRadius: notchRect.bottomLeftRadius
+            bottomRightRadius: notchRect.bottomRightRadius
             
             Behavior on topLeftRadius {
                 enabled: Config.animDuration > 0
