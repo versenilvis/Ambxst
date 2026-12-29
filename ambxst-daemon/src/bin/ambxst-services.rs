@@ -3,6 +3,8 @@ use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
+#[path = "../services/agents/mod.rs"]
+mod agents;
 #[path = "../services/history.rs"]
 mod history;
 
@@ -83,6 +85,7 @@ fn main() -> io::Result<()> {
     let history_file = data_dir.join("notifications.json");
     let mut history = history::History::default();
     let state_file = PathBuf::from(args.next().expect("state directory")).join("states.json");
+    let mut watching = false;
     for line in io::stdin().lock().lines() {
         let Ok(request) = serde_json::from_str::<Value>(&line?) else {
             eprintln!("Invalid service request");
@@ -90,6 +93,17 @@ fn main() -> io::Result<()> {
         };
         let service = request["service"].as_str().unwrap_or_default();
         let result = match service {
+            "activities" if request["op"] == "start" => {
+                if !watching {
+                    watching = true;
+                    std::thread::spawn(|| {
+                        if let Err(e) = agents::run() {
+                            emit("activities", Err(e))
+                        }
+                    });
+                }
+                continue;
+            }
             "calendar" => {
                 if calendar_tx.send(request).is_err() {
                     emit("calendar", Err("Calendar worker unavailable".into()));

@@ -36,6 +36,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "chrono",
+ "dirs",
  "fff-search",
  "futures",
  "futures-util",
@@ -45,6 +46,7 @@ dependencies = [
  "md5",
  "notify 6.1.1",
  "percent-encoding",
+ "regex",
  "reqwest",
  "rusqlite",
  "rust-ini",

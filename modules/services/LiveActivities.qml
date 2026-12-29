@@ -67,24 +67,43 @@ Singleton {
         }
     }
 
+    Component.onCompleted: ShellServices.send({service: "activities", op: "start"})
+
+    Connections {
+        target: ShellServices
+        function onStopped() {
+            root.codexTasks = 0;
+            root.antigravityTasks = 0;
+            ShellServices.send({service: "activities", op: "start"});
+        }
+        function onReply(service, data) {
+            if (service !== "activities") return;
+            if (data.error) {
+                console.warn("Activities:", data.error);
+                return;
+            }
+            if (data.agent === "codex") {
+                if (data.completed?.length) {
+                    root.lastCodexCompletion = Date.now();
+                    for (const title of data.completed)
+                        Notifications.codexFinished(title);
+                }
+                root.codexTasks = data.active;
+                root.codexStatus = data.label;
+            } else if (data.agent === "antigravity") {
+                root.antigravityTasks = data.active;
+                root.antigravityStatus = data.label;
+            }
+        }
+    }
+
     Process {
         running: true
         command: ["python3", "-B", Quickshell.shellDir + "/scripts/watch_activities.py"]
         stdout: SplitParser {
             onRead: line => {
                 const data = JSON.parse(line);
-                if (data.agent === "codex") {
-                    if (data.completed?.length) {
-                        root.lastCodexCompletion = Date.now();
-                        for (const title of data.completed)
-                            Notifications.codexFinished(title);
-                    }
-                    root.codexTasks = data.active;
-                    root.codexStatus = data.label;
-                } else if (data.agent === "antigravity") {
-                    root.antigravityTasks = data.active;
-                    root.antigravityStatus = data.label;
-                } else if (data.url) {
+                if (data.url) {
                     root.announce({title: data.name, url: data.url,
                         detail: root.sizeLabel(data.size) + " · " + data.folder});
                 } else {
@@ -95,8 +114,6 @@ Singleton {
             }
         }
         onExited: code => {
-            root.codexTasks = 0;
-            root.antigravityTasks = 0;
             root.downloads = 0;
             if (code) console.warn("Activity watcher stopped. Check PyGObject.", code);
         }
