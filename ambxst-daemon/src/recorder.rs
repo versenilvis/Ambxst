@@ -62,3 +62,13 @@ mod tests {
         assert_eq!(duration("1 (gone)", 100, 100), None);
     }
 }
+
+// Catch external launches without enumerating /proc once a second while idle.
+pub fn launches() -> Option<inotify::EventStream<Vec<u8>>> {
+    let path = std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join("gpu-screen-recorder"))
+        .find(|path| path.is_file())?;
+    let watcher = inotify::Inotify::init().ok()?;
+    watcher.watches().add(path, inotify::WatchMask::OPEN).ok()?;
+    watcher.into_event_stream(vec![0; 1024]).ok()
+}

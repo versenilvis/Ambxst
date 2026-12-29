@@ -149,6 +149,7 @@ update)
 			echo "Rebuilding ambxst-daemon..."
 			cargo build --release --manifest-path "${SCRIPT_DIR}/ambxst-daemon/Cargo.toml"
 			install -m 755 "${SCRIPT_DIR}/ambxst-daemon/target/release/ambxst-daemon" "${SCRIPT_DIR}/bin/ambxst-daemon"
+			install -m 755 "${SCRIPT_DIR}/ambxst-daemon/target/release/ambxst-capture" "${SCRIPT_DIR}/bin/ambxst-capture"
 		fi
 		echo "Ambxst updated successfully."
 	else

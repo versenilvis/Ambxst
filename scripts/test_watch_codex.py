@@ -28,6 +28,20 @@ class CodexWatcherTest(unittest.TestCase):
                 payload = {"type": event} if isinstance(event, str) else event
                 print(json.dumps({"type": "event_msg", "payload": payload}), file=log)
 
+    def test_incremental_update_keeps_other_sessions(self):
+        self.emit("task_started")
+        other = self.log.with_name("rollout-second.jsonl")
+        other.write_bytes(self.log.read_bytes())
+        sessions, _ = watcher.scan(None)
+        self.emit("task_complete")
+        sessions, completed = watcher.scan(sessions, {self.log})
+        self.assertEqual(completed, ["Wallpaper preview"])
+        self.assertTrue(sessions[other].active)
+        other.unlink()
+        sessions, completed = watcher.scan(sessions, {other})
+        self.assertNotIn(other, sessions)
+        self.assertEqual(completed, [])
+
     def test_batched_output_preserves_action(self):
         self.emit("task_started", {"type": "custom_tool_call", "name": "exec"},
                   {"type": "item_completed", "item": {"type": "FileChange"}},

@@ -97,13 +97,19 @@ def thread_title(path):
     return title.strip()[:160] or "Codex"
 
 
-def scan(previous):
-    sessions = {}
+LOG_PATTERN = "*/*/*/rollout-*.jsonl"
+
+
+def scan(previous, paths=None):
+    sessions = {} if paths is None else previous.copy()
     completed = []
     now = time.time()
     initial = previous is None
     previous = previous or {}
-    for path in SESSIONS.glob("*/*/*/rollout-*.jsonl"):
+    if paths is None:
+        paths = SESSIONS.glob(LOG_PATTERN)
+    for path in paths:
+        sessions.pop(path, None)
         try:
             stat = path.stat()
             if now - stat.st_mtime > IDLE_LIMIT:

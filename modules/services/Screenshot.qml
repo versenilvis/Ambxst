@@ -1,9 +1,11 @@
 pragma Singleton
 
 import QtQuick
+import QtCore
 import Quickshell
 import Quickshell.Io
 import qs.modules.globals
+import qs.modules.bar.workspaces
 import qs.config
 import "screenshot_geometry.js" as Geometry
 
@@ -28,7 +30,15 @@ QtObject {
     readonly property string screenshotsAreaDir: picturesDir + "/Screenshots_Area"
     property string finalPath: ""
     
-    property var _activeWorkspaceIds: []
+    readonly property string captureHelper: {
+        const executable = StandardPaths.findExecutable("ambxst-capture", [
+            Quickshell.shellDir + "/bin",
+            Quickshell.shellDir + "/ambxst-daemon/target/release"
+        ]);
+        return decodeURIComponent(executable.toString().replace(/^file:\/\//, ""));
+    }
+    readonly property string cursorMode: GlobalStates.isLuaParser ? "lua" : "legacy"
+    property bool awaitingWindows: false
     property var monitors: [] // List of monitor objects from hyprctl
     
     // Selection state to synchronize UI across monitors
@@ -43,7 +53,7 @@ QtObject {
     // Process to resolve XDG_PICTURES_DIR
     property Process xdgProcess: Process {
         id: xdgProcess
-        command: ["bash", "-c", "xdg-user-dir PICTURES"]
+        command: ["xdg-user-dir", "PICTURES"]
         stdout: StdioCollector {}
         running: true
         onExited: exitCode => {
@@ -59,9 +69,6 @@ QtObject {
         command: ["mkdir", "-p", root.screenshotsDir, root.screenshotsAreaDir]
     }
 
-    // Dynamic list of freeze processes, managed via bash for simplicity?
-    // Or we can use a single shell script that forks grim for each monitor.
-    // "grim -o name1 path1 & grim -o name2 path2 & wait"
     property Process freezeProcess: Process {
         id: freezeProcess
         // Command built dynamically
@@ -85,61 +92,14 @@ QtObject {
         }
     }
     
-    // Process for fetching monitors
-    property Process monitorsProcess: Process {
-        id: monitorsProcess
-        command: ["hyprctl", "-j", "monitors"]
-        stdout: StdioCollector {}
-        onExited: exitCode => {
-            if (exitCode === 0) {
-                try {
-                    var rawMonitors = JSON.parse(monitorsProcess.stdout.text)
-                    root.monitors = rawMonitors;
-                    
-                    var ids = []
-                    for (var i = 0; i < rawMonitors.length; i++) {
-                        if (rawMonitors[i].activeWorkspace) {
-                            ids.push(rawMonitors[i].activeWorkspace.id)
-                        }
-                    }
-                    root._activeWorkspaceIds = ids
-                    
-                    // Freeze already initiated in freezeScreen(), so we don't call it here.
-                    // root.executeFreezeBatch();
-                    
-                    // Also fetch clients for window mode
-                    clientsProcess.running = true
-                } catch (e) {
-                    console.warn("Screenshot: Failed to parse monitors: " + e.message)
-                    root.errorOccurred("Failed to parse monitors")
-                }
-            } else {
-                console.warn("Screenshot: Failed to fetch monitors")
-                root.errorOccurred("Failed to fetch monitors")
-            }
-        }
-    }
-
-    // Process for fetching windows
-    property Process clientsProcess: Process {
-        id: clientsProcess
-        command: ["hyprctl", "-j", "clients"]
-        stdout: StdioCollector {}
-        onExited: exitCode => {
-            if (exitCode === 0) {
-                try {
-                    var allClients = JSON.parse(clientsProcess.stdout.text)
-                    var activeIds = root._activeWorkspaceIds
-                    
-                    var filteredClients = allClients.filter(c => {
-                        return c.pinned || (activeIds.length > 0 && activeIds.includes(c.workspace.id))
-                    })
-                    
-                    root.windowListReady(filteredClients)
-                } catch (e) {
-                    console.warn("Screenshot: Error processing windows: " + e.message)
-                }
-            }
+    property Connections snapshotConnection: Connections {
+        target: HyprlandData
+        function onSnapshotReady() {
+            if (!root.awaitingWindows) return;
+            root.awaitingWindows = false;
+            const ids = HyprlandData.monitors.map(m => m.activeWorkspace?.id);
+            root.windowListReady(HyprlandData.windowList.filter(c =>
+                c.pinned || ids.includes(c.workspace?.id)));
         }
     }
 
@@ -165,7 +125,7 @@ QtObject {
 
     property Process copyProcess: Process {
         id: copyProcess
-        command: ["bash", "-c", `wl-copy < "${root.finalPath}"`]
+        command: [root.captureHelper, "copy", root.finalPath]
         onExited: exitCode => {
             if (exitCode !== 0) {
                 console.warn("Failed to copy to clipboard")
@@ -220,7 +180,7 @@ QtObject {
     property bool _freezing: false
 
     function freezeScreen() {
-        if (_freezing) return;
+        if (_freezing || !checkHelper()) return;
         _freezing = true;
 
         // FAST PATH: Use Quickshell.screens to start freeze immediately
@@ -245,16 +205,14 @@ QtObject {
         root.executeFreezeBatch();
 
         // Start fetching full metadata (workspaces) for Window Mode
-        monitorsProcess.running = true
+        root.fetchWindows()
     }
     
     function fetchWindows() {
-        // Just fetch clients for window mode, using cached workspace IDs if available
-        // If no IDs, maybe we should fetch monitors first? 
-        // For speed, let's assume if this is called, monitors were likely fetched during freeze.
-        clientsProcess.running = true
+        root.awaitingWindows = true;
+        HyprlandData.updateWindowList();
     }
-    
+
     function executeFreezeBatch() {
         if (root.monitors.length === 0) {
             console.warn("Screenshot: No monitors found to freeze");
@@ -262,30 +220,10 @@ QtObject {
             return;
         }
 
-        const isLua = GlobalStates.isLuaParser;
-        const hideCursor = isLua
-            ? "hyprctl eval 'hl.config({ cursor = { no_hardware_cursors = false } })' >/dev/null 2>&1"
-            : "hyprctl keyword cursor:no_hardware_cursors false >/dev/null 2>&1";
-        const restoreCursor = isLua
-            ? "hyprctl eval 'hl.config({ cursor = { no_hardware_cursors = true } })' >/dev/null 2>&1"
-            : "hyprctl keyword cursor:no_hardware_cursors true >/dev/null 2>&1";
-
-        var grimCmds = "";
-        for (var i = 0; i < root.monitors.length; i++) {
-            var m = root.monitors[i];
-            var path = root.tempPathBase + "_" + m.name + ".png";
-            grimCmds += `grim -l 0 -o "${m.name}" "${path}" & `;
-        }
-        grimCmds += "wait";
-
-        // disable software cursor during capture without warping pointer so edge panels do not expand
-        var fullCmd = `PREV=$(hyprctl getoption cursor:no_hardware_cursors -j 2>/dev/null | jq -r '.int'); ` +
-                      `if [ "$PREV" = "1" ]; then ${hideCursor}; sleep 0.08; fi; ` +
-                      `${grimCmds}; ` +
-                      `if [ "$PREV" = "1" ]; then ${restoreCursor}; fi`;
-
-        console.log("Screenshot: Executing freeze batch: " + fullCmd);
-        freezeProcess.command = ["bash", "-c", fullCmd];
+        const args = [root.captureHelper, "capture", root.cursorMode];
+        for (const monitor of root.monitors)
+            args.push(monitor.name, root.tempPathBase + "_" + monitor.name + ".png");
+        freezeProcess.command = args;
         freezeProcess.running = true;
     }
 
@@ -300,8 +238,16 @@ QtObject {
                pad(d.getSeconds());
     }
 
+    function checkHelper() {
+        if (!captureHelper) {
+            errorOccurred("Missing ambxst-capture. Rebuild Ambxst to enable screenshots.");
+            return false;
+        }
+        return true;
+    }
+
     function prepareOutput(folder) {
-        if (cropProcess.running || scanProcess.running) return false;
+        if (cropProcess.running || scanProcess.running || !checkHelper()) return false;
         cropProcess.mode = root.captureMode;
         if (cropProcess.mode === "lens")
             root.finalPath = root.lensPath;
@@ -321,48 +267,14 @@ QtObject {
         }
         if (!prepareOutput(root.screenshotsAreaDir)) return;
         const src = root.tempPathBase + "_" + screen.name + ".png";
-        cropProcess.command = ["magick", src, "-crop", geom, "+repage", root.finalPath];
+        cropProcess.command = [root.captureHelper, "crop", src, geom, root.finalPath];
         cropProcess.running = true;
     }
 
     function processFullscreen() {
         if (!prepareOutput(root.screenshotsDir)) return;
 
-        // Fullscreen capture usually means "All Screens" or "Current Screen"?
-        // The previous implementation was "All Screens".
-        // But users usually want "Current Screen" if they click on a screen.
-        // However, if we want ALL screens stitched, we'd need to stitch them ourselves now.
-        // Let's assume the user clicked on a specific screen, so we capture THAT screen.
-        // We need to know WHICH screen was clicked. 
-        // But processFullscreen() takes no arguments currently.
-        // We should modify it to take a monitor name or coords.
-        
-        // For now, let's implement "Capture Monitor under Mouse" if possible?
-        // Or if we can't easily, maybe we just stitch them all?
-        // Stitching is complex. 
-        
-        // Let's try to infer from mouse position? We don't have it here.
-        // Let's assume the focused monitor?
-        // Let's default to primary or first monitor for safety if no context provided.
-        // Ideally, we update ScreenshotTool to pass the screen name.
-        
-        // TEMPORARY: Just capture the first monitor to verify the pipeline works.
-        // Or better: Re-run grim without -o to get the full stitched image again?
-        // That duplicates work but is safest for "Full Screenshot".
-        
-        const isLua = GlobalStates.isLuaParser;
-        const hideCursor = isLua
-            ? "hyprctl eval 'hl.config({ cursor = { no_hardware_cursors = false } })' >/dev/null 2>&1"
-            : "hyprctl keyword cursor:no_hardware_cursors false >/dev/null 2>&1";
-        const restoreCursor = isLua
-            ? "hyprctl eval 'hl.config({ cursor = { no_hardware_cursors = true } })' >/dev/null 2>&1"
-            : "hyprctl keyword cursor:no_hardware_cursors true >/dev/null 2>&1";
-
-        var fullCmd = `PREV=$(hyprctl getoption cursor:no_hardware_cursors -j 2>/dev/null | jq -r '.int'); ` +
-                      `if [ "$PREV" = "1" ]; then ${hideCursor}; sleep 0.08; fi; ` +
-                      `grim "${root.finalPath}"; ` +
-                      `if [ "$PREV" = "1" ]; then ${restoreCursor}; fi`;
-        cropProcess.command = ["bash", "-c", fullCmd];
+        cropProcess.command = [root.captureHelper, "capture", root.cursorMode, root.finalPath];
         cropProcess.running = true;
     }
     

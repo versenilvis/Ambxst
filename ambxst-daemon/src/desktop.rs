@@ -47,7 +47,7 @@ impl DesktopWatcher {
         }
     }
 
-    pub fn start(&mut self) -> Result<(), String> {
+    pub fn start(&mut self, thumbnail_ready: impl Fn(&Path) + Send + Sync + 'static) -> Result<(), String> {
         let desktop_dir = self.desktop_dir.clone();
         let cache_dir = self.cache_dir.clone();
         let on_change = self.on_change.clone();
@@ -57,29 +57,43 @@ impl DesktopWatcher {
             let _ = fs::create_dir_all(&desktop_dir);
         }
 
-        // initial scan
-        let items = scan_desktop_dir(&desktop_dir, &cache_dir);
-        (on_change)(items);
-
-        let on_change_clone = on_change.clone();
-        let desktop_dir_clone = desktop_dir.clone();
-        let cache_dir_clone = cache_dir.clone();
-
+        // notify runs on its own thread. Coalesce bursts before touching the desktop
+        // model and keep a single thumbnail worker with only the newest queue.
+        let (tx, mut changes) = tokio::sync::mpsc::channel(1);
         let mut watcher = notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
             if let Ok(event) = res {
-                // watch for modifications, creations, deletions
-                match event.kind {
-                    EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(_) => {
-                        let items = scan_desktop_dir(&desktop_dir_clone, &cache_dir_clone);
-                        (on_change_clone)(items);
-                    }
-                    _ => {}
+                if matches!(event.kind, EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(_)) {
+                    let _ = tx.try_send(());
                 }
             }
         }).map_err(|e| e.to_string())?;
-
         watcher.watch(&desktop_dir, RecursiveMode::NonRecursive).map_err(|e| e.to_string())?;
         self._watcher = Some(watcher);
+
+        let (queue, mut jobs) = tokio::sync::watch::channel(Vec::new());
+        tokio::spawn(async move {
+            while jobs.changed().await.is_ok() {
+                let files = jobs.borrow_and_update().clone();
+                generate_thumbnails(files, &cache_dir, &thumbnail_ready).await;
+            }
+        });
+        let scan = move || {
+            let items = scan_desktop_dir(&desktop_dir);
+            let media = items.iter()
+                .filter(|item| matches!(item.r#type.as_str(), "image" | "media"))
+                .map(|item| PathBuf::from(&item.path))
+                .collect();
+            let _ = queue.send(media);
+            on_change(items);
+        };
+        scan();
+        tokio::spawn(async move {
+            while changes.recv().await.is_some() {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                let _ = changes.try_recv();
+                scan();
+            }
+        });
 
         Ok(())
     }
@@ -113,15 +127,13 @@ impl DesktopWatcher {
 }
 
 // scan the desktop directory and return sorted items
-fn scan_desktop_dir(desktop_dir: &Path, cache_dir: &Path) -> Vec<DesktopItem> {
+fn scan_desktop_dir(desktop_dir: &Path) -> Vec<DesktopItem> {
     let mut items = Vec::new();
 
     let entries = match fs::read_dir(desktop_dir) {
         Ok(e) => e,
         Err(_) => return items,
     };
-
-    let mut media_to_process = Vec::new();
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -159,10 +171,6 @@ fn scan_desktop_dir(desktop_dir: &Path, cache_dir: &Path) -> Vec<DesktopItem> {
             let file_type = get_file_type(&file_name);
             let icon = get_icon_for_type(&file_type);
 
-            if ["image", "media"].contains(&file_type.as_str()) {
-                media_to_process.push((path.clone(), file_type.clone()));
-            }
-
             items.push(DesktopItem {
                 name: file_name,
                 path: path_str,
@@ -182,14 +190,6 @@ fn scan_desktop_dir(desktop_dir: &Path, cache_dir: &Path) -> Vec<DesktopItem> {
             a.name.to_lowercase().cmp(&b.name.to_lowercase())
         }
     });
-
-    // spawn background thumbnail generation
-    if !media_to_process.is_empty() {
-        let cache_dir = cache_dir.to_path_buf();
-        tokio::spawn(async move {
-            generate_thumbnails(media_to_process, &cache_dir).await;
-        });
-    }
 
     items
 }
@@ -228,7 +228,7 @@ fn get_file_type(file_name: &str) -> String {
         .to_lowercase();
 
     match ext.as_str() {
-        "jpg" | "jpeg" | "png" | "gif" | "webp" | "svg" | "bmp" => "image".to_string(),
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "tif" | "tiff" | "svg" | "bmp" => "image".to_string(),
         "mp4" | "webm" | "mov" | "avi" | "mkv" | "mp3" | "wav" | "ogg" | "flac" => "media".to_string(),
         "pdf" => "pdf".to_string(),
         "txt" | "md" | "log" => "text".to_string(),
@@ -252,58 +252,77 @@ fn get_icon_for_type(file_type: &str) -> String {
     }
 }
 
-// run ffmpeg or convert to generate 64x64 thumbnails
-async fn generate_thumbnails(files: Vec<(PathBuf, String)>, cache_dir: &Path) {
-    for (path, file_type) in files {
-        let ext_str = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-        let thumb_name = format!("{}.{}.jpg", stem, ext_str);
-        let thumb_path = cache_dir.join(thumb_name);
+fn image_thumbnail(src: &Path, output: &Path) -> image::ImageResult<()> {
+    let mut reader = image::ImageReader::open(src)?.with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(256 * 1024 * 1024);
+    reader.limits(limits);
+    let img = reader.decode()?;
+    let side = img.width().min(img.height());
+    use image::GenericImageView;
+    let square = img.view((img.width() - side) / 2, (img.height() - side) / 2, side, side);
+    let pixels = image::imageops::thumbnail(&*square, 64, 64);
+    let thumb = image::DynamicImage::ImageRgba8(pixels).to_rgb8();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(fs::File::create(output)?, 85)
+        .encode_image(&thumb)
+}
 
-        if thumb_path.exists() {
-            if let (Ok(m1), Ok(m2)) = (path.metadata().and_then(|m| m.modified()), thumb_path.metadata().and_then(|m| m.modified())) {
-                if m1 <= m2 {
-                    continue; // up to date
-                }
-            }
+async fn generate_thumbnails(files: Vec<PathBuf>, cache_dir: &Path, publish: &impl Fn(&Path)) {
+    for path in files {
+        let Some(name) = path.file_name() else { continue };
+        let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        let video = matches!(ext.as_str(), "mp4" | "webm" | "mov" | "avi" | "mkv" | "gif");
+        let native = matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "bmp");
+        if !video && !native && !matches!(ext.as_str(), "tif" | "tiff") {
+            continue;
         }
-
-        let path_str = path.to_string_lossy().into_owned();
-        let thumb_str = thumb_path.to_string_lossy().into_owned();
-
-        let is_video = ["mp4", "webm", "mov", "avi", "mkv", "gif"].contains(&ext_str.as_str());
-
-        if is_video {
-            let _ = tokio::process::Command::new("ffmpeg")
-                .args([
-                    "-y",
-                    "-i", &path_str,
-                    "-ss", "00:00:01",
-                    "-vframes", "1",
-                    "-vf", "scale=64:64:force_original_aspect_ratio=increase,crop=64:64",
-                    "-q:v", "2",
-                    "-f", "image2",
-                    &thumb_str,
-                ])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()
-                .await;
-        } else if file_type == "image" {
-            let _ = tokio::process::Command::new("convert")
-                .args([
-                    &path_str,
-                    "-resize", "64x64^",
-                    "-gravity", "center",
-                    "-extent", "64x64",
-                    "-quality", "85",
-                    &thumb_str,
-                ])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()
-                .await;
+        let dest = cache_dir.join(format!("{}.jpg", name.to_string_lossy()));
+        let Ok(modified) = path.metadata().and_then(|m| m.modified()) else { continue };
+        if dest.metadata().is_ok_and(|m| m.len() > 0 && m.modified().is_ok_and(|t| t >= modified)) {
+            continue;
+        }
+        let temp = cache_dir.join(format!(".thumb-{}.jpg", std::process::id()));
+        let ready = if video {
+            tokio::process::Command::new("ffmpeg")
+                .args(["-nostdin", "-loglevel", "error", "-y", "-i"]).arg(&path)
+                .args(["-ss", "00:00:01", "-vframes", "1", "-vf",
+                    "scale=64:64:force_original_aspect_ratio=increase,crop=64:64", "-q:v", "2"])
+                .arg(&temp).status().await.is_ok_and(|s| s.success())
+        } else if native {
+            let input = path.clone();
+            let out = temp.clone();
+            tokio::task::spawn_blocking(move || image_thumbnail(&input, &out))
+                .await.is_ok_and(|result| result.is_ok())
+        } else {
+            tokio::process::Command::new("convert")
+                .arg(&path).args(["-thumbnail", "64x64^", "-gravity", "center", "-extent", "64x64"])
+                .arg(&temp).status().await.is_ok_and(|s| s.success())
+        };
+        if !ready || !path.metadata().and_then(|m| m.modified()).is_ok_and(|t| t == modified)
+            || fs::rename(&temp, &dest).is_err() {
+            let _ = fs::remove_file(&temp);
+        } else {
+            publish(&path);
         }
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn uppercase_image_and_cache_hit() {
+        let dir = std::env::temp_dir().join(format!("ambxst-thumb-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let source = dir.join("wide sample.PNG");
+        image::RgbImage::new(200, 80).save(&source).unwrap();
+        generate_thumbnails(vec![source.clone()], &dir, &|path| assert_eq!(path, source)).await;
+        let dest = dir.join("wide sample.PNG.jpg");
+        assert_eq!(image::image_dimensions(&dest).unwrap(), (64, 64));
+        let modified = dest.metadata().unwrap().modified().unwrap();
+        generate_thumbnails(vec![source], &dir, &|_| panic!("cache miss")).await;
+        assert_eq!(dest.metadata().unwrap().modified().unwrap(), modified);
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

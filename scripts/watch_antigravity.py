@@ -72,11 +72,17 @@ def tool_label(tool_calls):
     return TOOLS.get(name, "Using tool")
 
 
-def scan(previous):
-    sessions = {}
+LOG_PATTERN = "*/.system_generated/logs/transcript.jsonl"
+
+
+def scan(previous, paths=None):
+    sessions = {} if paths is None else previous.copy()
     completed = 0
     now = time.time()
-    for path in BRAIN.glob("*/.system_generated/logs/transcript.jsonl"):
+    if paths is None:
+        paths = BRAIN.glob(LOG_PATTERN)
+    for path in paths:
+        sessions.pop(path, None)
         try:
             stat = path.stat()
             if now - stat.st_mtime > IDLE_LIMIT:

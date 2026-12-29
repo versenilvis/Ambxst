@@ -102,12 +102,15 @@ Singleton {
     reloadableId: "brightness"
 
     onMonitorsChanged: {
-        ddcDetectTimer.restart()
+        if (monitors.some(mon => !mon.useBrightnessctl))
+            ddcDetectTimer.restart();
+        else
+            ddcDetectTimer.stop();
     }
 
     Timer {
         id: ddcDetectTimer
-        interval: 1500
+        interval: 300
         repeat: false
         onTriggered: {
             root.ddcMonitors = [];
@@ -119,9 +122,14 @@ Singleton {
         id: ddcProc
 
         command: ["ddcutil", "detect", "--brief"]
-        stdout: SplitParser {
-            splitMarker: "\n\n"
-            onRead: data => {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                for (const block of text.split(/\n\s*\n/))
+                    parseDisplay(block);
+                root.ddcMonitorsChanged();
+            }
+
+            function parseDisplay(data) {
                 const trimmed = data.trim();
                 if (!trimmed.startsWith("Display "))
                     return;
@@ -159,11 +167,6 @@ Singleton {
                 });
             }
         }
-        onExited: root.ddcMonitorsChanged()
-    }
-
-    Process {
-        id: setProc
     }
 
     component BrightnessMonitor: QtObject {
@@ -220,26 +223,53 @@ Singleton {
                 return;
             if (isDdc && !busNum)
                 return;
-            if (initProc.running || setTimer.running)
+            if (initProc.running || setTimer.running || setProc.running)
                 return;
-            initProc.command = isDdc ? ["ddcutil", "-b", busNum, "getvcp", "10", "--brief"] : ["sh", "-c", `echo "a b c $(brightnessctl g) $(brightnessctl m)"`];
+            initProc.command = isDdc ? ["ddcutil", "-b", busNum, "getvcp", "10", "--brief"] : ["brightnessctl", "-c", "backlight", "-m", "info"];
             initProc.running = true;
+        }
+
+        function applyReading(value, maximum) {
+            if (!isFinite(value) || !isFinite(maximum) || maximum <= 0 || value < 0
+                    || value > maximum || setProc.running || setTimer.running || writePending)
+                return;
+            const initial = !ready;
+            rawMaxBrightness = maximum;
+            brightness = value / maximum;
+            ready = true;
+            if (initial) root.brightnessChanged();
+        }
+
+        readonly property Connections backlightEvents: Connections {
+            target: DaemonClient
+            enabled: monitor.useBrightnessctl
+            function onBacklightChanged(value, maximum) {
+                monitor.applyReading(value, maximum);
+            }
         }
 
         readonly property Process initProc: Process {
             stdout: SplitParser {
                 onRead: data => {
-                    const tokens = data.trim().split(/\s+/);
-                    if (tokens.length < 2)
-                        return;
-                    const currentRaw = parseInt(tokens[tokens.length - 2]);
-                    const maxRaw = parseInt(tokens[tokens.length - 1]);
-                    if (isNaN(currentRaw) || isNaN(maxRaw) || maxRaw <= 0)
-                        return;
-                    monitor.rawMaxBrightness = maxRaw;
-                    monitor.brightness = currentRaw / monitor.rawMaxBrightness;
-                    monitor.ready = true;
-                    root.brightnessChanged();
+                    if (monitor.isDdc) {
+                        const tokens = data.trim().split(/\s+/);
+                        monitor.applyReading(parseInt(tokens[tokens.length - 2]), parseInt(tokens[tokens.length - 1]));
+                    } else {
+                        const fields = data.trim().split(",");
+                        monitor.applyReading(parseInt(fields[2]), parseInt(fields[4]));
+                    }
+                }
+            }
+        }
+
+        property bool writePending: false
+        readonly property Process setProc: Process {
+            onExited: code => {
+                if (monitor.writePending && !monitor.setTimer.running)
+                    monitor.syncBrightness();
+                else if (code !== 0) {
+                    console.warn("Brightness write failed", monitor.screen.name, code);
+                    monitor.refresh();
                 }
             }
         }
@@ -247,7 +277,7 @@ Singleton {
         // We need a delay for DDC monitors because they can be quite slow and might act weird with rapid changes
         property var setTimer: Timer {
             id: setTimer
-            interval: monitor.isDdc ? 300 : 0
+            interval: monitor.isDdc ? 300 : 40
             onTriggered: {
                 syncBrightness();
             }
@@ -256,15 +286,19 @@ Singleton {
         function syncBrightness() {
             if (isDdc && !busNum)
                 return;
+            writePending = setProc.running;
+            if (writePending) return;
             const rounded = Math.round(monitor.brightness * monitor.rawMaxBrightness);
             setProc.command = isDdc ? ["ddcutil", "-b", busNum, "setvcp", "10", rounded] : ["brightnessctl", "--class", "backlight", "s", rounded, "--quiet"];
-            setProc.startDetached();
+            setProc.running = true;
         }
 
         function setBrightness(value: real): void {
+            if (!ready) return;
             value = Math.max(0.01, Math.min(1, value));
+            if (monitor.brightness === value) return;
             monitor.brightness = value;
-            setTimer.restart();
+            if (isDdc || !setTimer.running) setTimer.restart();
         }
 
         Component.onCompleted: {

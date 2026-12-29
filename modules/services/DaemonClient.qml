@@ -13,6 +13,9 @@ Singleton {
     property string recordingDuration: ""
 
     // incoming event signals
+    signal thumbnailReady(string path)
+    signal hyprSnapshotReceived(var data)
+    signal backlightChanged(int value, int maximum)
     signal systemResourcesReceived(var data)
     signal desktopReceived(var data)
     signal topAppsReceived(var data)
@@ -82,6 +85,15 @@ Singleton {
             const event = JSON.parse(raw);
             if (event && event.type) {
                 switch (event.type) {
+                    case "thumbnail_ready":
+                        root.thumbnailReady(event.data);
+                        break;
+                    case "hypr_snapshot":
+                        root.hyprSnapshotReceived(event.data);
+                        break;
+                    case "backlight":
+                        root.backlightChanged(event.data.value, event.data.max);
+                        break;
                     case "recording":
                         root.recordingDuration = event.data ?? "";
                         break;

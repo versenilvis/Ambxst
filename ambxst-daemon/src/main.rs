@@ -1,5 +1,7 @@
 mod sys_resources;
 mod recorder;
+mod hypr;
+mod backlight;
 mod desktop;
 mod usage;
 mod watchdog;
@@ -35,6 +37,8 @@ enum ClientCommand {
     TrashFile { path: String },
     #[serde(rename = "get_desktop")]
     GetDesktop,
+    #[serde(rename = "hypr_snapshot")]
+    HyprSnapshot,
     #[serde(rename = "get_resources")]
     GetResources,
     #[serde(rename = "set_resources_active")]
@@ -254,18 +258,55 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             broadcast_message(&mut s.clients, msg);
         }
     });
-    if let Err(e) = desktop_watcher.start() {
+    let thumbnail_state = state.clone();
+    if let Err(e) = desktop_watcher.start(move |path| {
+        let msg = serde_json::json!({"type": "thumbnail_ready", "data": path.to_string_lossy()});
+        broadcast_message(&mut thumbnail_state.lock().unwrap().clients, msg.to_string());
+    }) {
         eprintln!("failed to start desktop watcher: {}", e);
     }
     let desktop_watcher = Arc::new(desktop_watcher);
 
+    if let Ok(mut devices) = std::fs::read_dir("/sys/class/backlight") {
+        // With multiple controllers let brightnessctl select the correct device.
+        if let (Some(Ok(device)), None) = (devices.next(), devices.next()) {
+            let screen_state = state.clone();
+            std::thread::spawn(move || {
+                let result = backlight::watch(&device.path(), |value, max| {
+                    let msg = serde_json::json!({
+                        "type": "backlight", "data": {"value": value, "max": max}
+                    });
+                    broadcast_message(&mut screen_state.lock().unwrap().clients, msg.to_string());
+                });
+                if let Err(err) = result {
+                    eprintln!("Backlight events unavailable: {err}");
+                }
+            });
+        }
+    }
+
     let recorder_state = state.clone();
     tokio::spawn(async move {
         let mut monitor = recorder::Recorder::default();
-        let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(1));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        use futures_util::StreamExt;
+        use tokio::time::{sleep, timeout, Duration};
+        let mut launches = recorder::launches();
+        let mut first = true;
         loop {
-            interval.tick().await;
+            let active = recorder_state.lock().unwrap().recording.is_some();
+            if first || active || launches.is_none() {
+                first = false;
+                sleep(Duration::from_secs(1)).await;
+            } else if let Some(events) = launches.as_mut() {
+                // A periodic fallback covers wrappers, replacement binaries and missed opens.
+                match timeout(Duration::from_secs(10), events.next()).await {
+                    Ok(Some(Ok(event))) if event.mask.contains(inotify::EventMask::OPEN) => {
+                        sleep(Duration::from_millis(80)).await;
+                    }
+                    Ok(_) => launches = recorder::launches(),
+                    Err(_) => {}
+                }
+            }
             if recorder_state.lock().unwrap().clients.is_empty() {
                 continue;
             }
@@ -671,6 +712,19 @@ async fn handle_client(
                     if let Ok(msg) = serde_json::to_string(&event) {
                         let _ = client_tx.send(format!("{}\n", msg));
                     }
+                }
+                ClientCommand::HyprSnapshot => {
+                    let tx = client_tx.clone();
+                    tokio::task::spawn_blocking(move || {
+                        let read = |cmd| -> Option<serde_json::Value> {
+                            serde_json::from_slice(&hypr::request(cmd).ok()?).ok()
+                        };
+                        let msg = serde_json::json!({
+                            "type": "hypr_snapshot",
+                            "data": {"clients": read("j/clients"), "monitors": read("j/monitors")}
+                        });
+                        let _ = tx.send(format!("{msg}\n"));
+                    });
                 }
                 ClientCommand::GetResources => {
                     let mut s = state.lock().unwrap();

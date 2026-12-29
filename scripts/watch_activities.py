@@ -21,6 +21,7 @@ class Agent:
         self.last = None
         self.expiry = 0
         self.monitors = {}
+        self.changed_paths = set()
         self.pending = False
         self.rebuild = True
         self.refresh()
@@ -40,15 +41,20 @@ class Agent:
         path = Path(source.get_path())
         if self.root not in path.parents and path != self.root and path not in self.root.parents:
             return
-        if event in (Gio.FileMonitorEvent.CREATED, Gio.FileMonitorEvent.DELETED,
+        if path.match(str(self.root / self.parser.LOG_PATTERN)) and not target:
+            self.changed_paths.add(path)
+        elif event in (Gio.FileMonitorEvent.CREATED, Gio.FileMonitorEvent.DELETED,
                      Gio.FileMonitorEvent.RENAMED):
             self.rebuild = True
+        else:
+            return
         if not self.pending:
             self.pending = True
             GLib.timeout_add(120, self.refresh)
 
     def refresh(self):
         self.pending = False
+        paths = None if self.rebuild else self.changed_paths
         if self.rebuild:
             self.rebuild = False
             directories = set(self.directories())
@@ -63,7 +69,8 @@ class Agent:
                 except GLib.Error:
                     # The periodic resync also covers missing or inaccessible directories.
                     continue
-        self.sessions, completed = self.parser.scan(self.sessions)
+        self.sessions, completed = self.parser.scan(self.sessions, paths)
+        self.changed_paths.clear()
         self.publish(completed)
         if self.expiry:
             GLib.source_remove(self.expiry)

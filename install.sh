@@ -293,6 +293,7 @@ build_daemon() {
 
 	mkdir -p "$INSTALL_PATH/bin"
 	install -m 755 "$INSTALL_PATH/ambxst-daemon/target/release/ambxst-daemon" "$INSTALL_PATH/bin/ambxst-daemon"
+	install -m 755 "$INSTALL_PATH/ambxst-daemon/target/release/ambxst-capture" "$INSTALL_PATH/bin/ambxst-capture"
 	chmod +x "$INSTALL_PATH/cli.sh" "$INSTALL_PATH/scripts/"*.sh 2>/dev/null || true
 	log_success "ambxst-daemon compiled and installed to $INSTALL_PATH/bin/ambxst-daemon"
 }

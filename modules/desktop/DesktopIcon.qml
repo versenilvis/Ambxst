@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
 import qs.modules.theme
 import qs.modules.components
 import qs.modules.services
@@ -31,22 +30,21 @@ Item {
 
         if (videoExts.includes(ext) || imageExts.includes(ext)) {
             const fileName = itemPath.substring(itemPath.lastIndexOf('/') + 1);
-            const home = Quickshell.env("HOME") || "/home/verse";
-            return home + "/.cache/quickshell/desktop_thumbnails/" + fileName + ".jpg";
+            const cache = Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache";
+            return cache + "/quickshell/desktop_thumbnails/" + fileName + ".jpg";
         }
 
         return '';
     }
 
     readonly property bool hasThumbnail: thumbnailPath !== ''
-    property int thumbnailRefresh: 0
 
-    FileView {
-        path: root.thumbnailPath
-        watchChanges: root.hasThumbnail
-
-        onFileChanged: {
-            root.thumbnailRefresh++;
+    Connections {
+        target: root.hasThumbnail ? DaemonClient : null
+        function onThumbnailReady(path) {
+            if (path !== root.itemPath) return;
+            iconLoader.active = false;
+            iconLoader.active = true;
         }
     }
 
@@ -129,10 +127,7 @@ Item {
 
         Image {
             id: thumbImg
-            source: {
-                root.thumbnailRefresh;
-                return "file://" + root.thumbnailPath;
-            }
+            source: "file://" + root.thumbnailPath.split("/").map(part => encodeURIComponent(part)).join("/")
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             smooth: true
