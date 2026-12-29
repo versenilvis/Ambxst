@@ -46,7 +46,6 @@ Item {
     signal activated()
     signal positionChangedByUser(real newX, real newY)
     signal sizeChangedByUser(real newX, real newY, real newW, real newH)
-    signal lockChangedByUser(bool isLocked)
 
     // Styling
     property bool hasCardBackground: true
@@ -314,90 +313,6 @@ Item {
                 color: Colors.overBackground
                 Layout.fillWidth: true
             }
-
-            Item {
-                width: 24
-                height: 24
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 12
-                    color: lockMouseArea.containsMouse ? "#20ffffff" : "transparent"
-                }
-
-                Text {
-                    anchors.centerIn: parent
-                    text: root.locked ? Icons.lock : Icons.handGrab
-                    font.family: Icons.font
-                    font.pixelSize: 13
-                    color: root.locked ? Colors.primary : Colors.outline
-                }
-
-                MouseArea {
-                    id: lockMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        root.locked = !root.locked;
-                        root.lockChangedByUser(root.locked);
-                        if (root.persistToWidgetService) {
-                            WidgetService.setPosition(root.widgetId, root.x, root.y, root.locked);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Floating lock status button in corner when hovered (when showHeader is false)
-    Item {
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.margins: 10
-        width: 26
-        height: 26
-        visible: root.desktopManaged && !root.showHeader && (root.isHovered || root.locked)
-        z: 10
-        opacity: root.isHovered ? 1.0 : (root.locked ? 0.35 : 0.0)
-
-        Behavior on opacity {
-            enabled: Config.animDuration > 0
-            NumberAnimation { duration: 150 }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: 13
-            color: quickLockMouseArea.containsMouse ? "#2a2a38" : "#181824"
-            border.color: Qt.rgba(1, 1, 1, 0.12)
-            border.width: 1
-        }
-
-        Text {
-            anchors.centerIn: parent
-            text: root.locked ? Icons.lock : Icons.handGrab
-            font.family: Icons.font
-            font.pixelSize: 12
-            color: root.locked ? Colors.primary : Colors.outline
-        }
-
-        MouseArea {
-            id: quickLockMouseArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-                root.locked = !root.locked;
-                root.lockChangedByUser(root.locked);
-                if (root.persistToWidgetService) {
-                    WidgetService.setPosition(
-                        root.widgetId, root.x, root.y, root.locked,
-                        root.resizable ? root.width : undefined,
-                        root.resizable ? root.height : undefined
-                    );
-                }
-            }
         }
     }
 
@@ -445,7 +360,7 @@ Item {
         }
     }
 
-    // subtle bottom-right resize grip indicator
+    // Only floating pins show a resize grip.
     Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -455,7 +370,7 @@ Item {
         radius: 6
         color: Colors.primary
         opacity: (root.isHovered && !root.locked) || root.isResizing ? 0.85 : 0.0
-        visible: root.resizable && !root.locked
+        visible: !root.desktopManaged && root.resizable && !root.locked
         z: 10
 
         Behavior on opacity {
@@ -672,7 +587,9 @@ Item {
                 isSeparator: false,
                 onTriggered: function() {
                     root.locked = !root.locked;
-                    WidgetService.setPosition(root.widgetId, root.x, root.y, root.locked);
+                    WidgetService.setPosition(root.widgetId, root.x, root.y, root.locked,
+                        root.resizable ? root.width : undefined,
+                        root.resizable ? root.height : undefined);
                 }
             },
             {

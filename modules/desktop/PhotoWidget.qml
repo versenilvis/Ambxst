@@ -48,10 +48,6 @@ BaseWidget {
         WidgetService.updatePhotoWidget(root.widgetId, { x: newX, y: newY, width: newW, height: newH });
     }
 
-    onLockChangedByUser: isLocked => {
-        WidgetService.updatePhotoWidget(root.widgetId, { locked: isLocked });
-    }
-
     function syncFromData(item) {
         if (!item) return;
         root.savedX = item.x ?? 32;
