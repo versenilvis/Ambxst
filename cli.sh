@@ -23,7 +23,7 @@ if [ "${1:-}" = "run" ]; then
 fi
 
 # auto-detect signature only when unset
-if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" && ${1:-} != locked-session ]]; then
 	detected_signature=""
 	hypr_dir="/run/user/$(id -u)/hypr"
 	if [ -d "$hypr_dir" ]; then
@@ -135,6 +135,10 @@ locked-session)
 	if ! Hyprland --help 2>&1 | grep -q -- '--locked-cmd'; then
 		echo "This Hyprland version lacks --locked-cmd" >&2
 		exit 1
+	fi
+	# Both startup commands inherit this one-shot gate, regardless of launch order.
+	if [[ -n ${XDG_RUNTIME_DIR:-} ]] && gate=$(mktemp -d "$XDG_RUNTIME_DIR/ambxst-startup.XXXXXXXX"); then
+		export AMBXST_STARTUP_GATE="$gate"
 	fi
 	exec start-hyprland -- --locked-cmd "ambxst startup-lock"
 	;;
@@ -524,6 +528,20 @@ help | --help | -h)
 	show_help
 	;;
 "")
+	# Only defer desktop work. Hyprland owns the lock independently of this timeout.
+	gate=${AMBXST_STARTUP_GATE:-}
+	if [[ -n ${XDG_RUNTIME_DIR:-} && $gate == "$XDG_RUNTIME_DIR"/ambxst-startup.???????? && -d $gate ]]; then
+		for ((i = 0; i < 60; i++)); do
+			[[ -d $gate ]] || break
+			sleep 0.05
+		done
+		if [[ -d $gate ]]; then
+			echo "Timed out waiting for the first lock frame, starting desktop" >&2
+			rmdir -- "$gate" 2>/dev/null || true
+		fi
+	fi
+	unset AMBXST_STARTUP_GATE
+
 	# Run daemon priority script (backgrounded to not block startup)
 	bash "${SCRIPT_DIR}/scripts/daemon_priority.sh" &
 
