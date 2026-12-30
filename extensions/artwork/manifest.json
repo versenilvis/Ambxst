@@ -1,0 +1,15 @@
+{
+    "manifest_version": 3,
+    "name": "Ambxst Artwork",
+    "version": "1.0.0",
+    "description": "Use higher resolution artwork for playing browser media in the Ambxst desktop widget.",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAscc0Tj/8lXpJdRBijSgH1zzorS/5u2t1zwN2qaULdVWTtOwGgUE5RAIqpvHQXaFTaKIjTn5BCiv+ol4XUW2nXnUn5NdUr+4oOdJvaYVowJSeCg+506yUEsxyRh+C9OkVpY67Msk5zdRHcpnLuX00OB8eootEBVSbU9BCycbWoFNrzj7UGnqWquMfQ9xa7ryDmbxmAEOWMIeCX/s+ORVj+zO5kfgjH+RViURX4oiLhCpsNHxjoMADn+RogADldSl1vljD7cIUhqXvIW84fMK3Pa1NCPoQFHLN57SNo2MgncFuhJU+2KdRjMnWJxPsW+XsM4Cw7jS4/o51zlRShX8MTQIDAQAB",
+    "permissions": ["nativeMessaging"],
+    "incognito": "not_allowed",
+    "background": { "service_worker": "worker.js" },
+    "content_scripts": [{
+        "matches": ["https://*/*", "http://*/*"],
+        "all_frames": true,
+        "js": ["artwork.js"]
+    }]
+}
