@@ -21,6 +21,7 @@ Item {
     signal backspaceOnEmpty
 
     property int leftPanelWidth: 0
+    property int sidebarBottomMargin: 0
     required property Item imageViewer
     property bool exporting: false
     signal pinRequested(Item image)
@@ -761,6 +762,7 @@ Item {
         // Columna izquierda: Search + Lista
         Item {
             Layout.preferredWidth: root.leftPanelWidth
+            Layout.bottomMargin: root.sidebarBottomMargin
             Layout.fillHeight: true
 
             // Barra de búsqueda con botón de limpiar

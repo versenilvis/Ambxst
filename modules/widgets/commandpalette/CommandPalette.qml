@@ -54,14 +54,14 @@ PanelWindow {
     property bool listMode: false
 
     function selectSection(index) {
-        sectionMenu.close();
+        widgetsLoader.item?.dismissOptions();
         GlobalStates.commandPaletteTab = index;
         focusCurrentTab();
     }
 
     Shortcut {
         sequence: "Escape"
-        enabled: !sectionMenu.visible
+        enabled: root.visible
         autoRepeat: false
         onActivated: {
             if (viewer.active && !viewer.closing) viewer.close();
@@ -164,7 +164,6 @@ PanelWindow {
 
     onVisibleChanged: {
         if (!visible) {
-            sectionMenu.close();
             viewer.reset();
             widgetsLoader.item?.dismissOptions();
         }
@@ -183,7 +182,6 @@ PanelWindow {
     }
 
     onCurrentTabChanged: {
-        sectionMenu.close();
         viewer.reset();
         sharedSearch.text = "";
         if (visible) {
@@ -277,96 +275,26 @@ PanelWindow {
             z: -1
         }
 
+        readonly property int contentInset: 20
+        readonly property int footerSpace: footer.height + UI.Design.inset
+
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 20
+            anchors.margins: background.contentInset
+            anchors.bottomMargin: background.contentInset + (root.currentTab === 1 ? 0 : background.footerSpace)
             spacing: UI.Design.inset
 
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 12
 
-                UI.Pill {
-                    id: heading
-                    flat: true
-                    focusPolicy: Qt.NoFocus
-                    hint: root.sections[root.currentTab] + " · Switch section"
-                    implicitWidth: titleRow.implicitWidth + 16
-                    implicitHeight: titleRow.implicitHeight + 8
-                    Layout.leftMargin: -8
-                    contentItem: Row {
-                        id: titleRow
-                        leftPadding: 8
-                        spacing: UI.Design.gap
-                        UI.UiLabel {
-                            text: root.sections[root.currentTab]
-                            font.pixelSize: UI.Design.bodySize + 14
-                            font.weight: Font.Bold
-                            font.letterSpacing: 0.4
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        UI.Glyph {
-                            text: Icons.caretDown
-                            size: 16
-                            color: heading.hovered ? UI.Design.ink : UI.Design.secondary
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-                    onClicked: {
-                        widgetsLoader.item?.dismissOptions();
-                        sectionMenu.open();
-                    }
-
-                    Popup {
-                        id: sectionMenu
-                        y: heading.height + 4
-                        width: Math.max(200, sectionChoices.implicitWidth + 32)
-                        padding: 8
-                        focus: true
-                        modal: true
-                        dim: false
-                        onClosed: if (root.visible) root.focusCurrentTab()
-                        background: UI.Surface {
-                            inset: true
-                            border.color: Qt.alpha(UI.Design.ink, 0.12)
-                        }
-                        contentItem: ColumnLayout {
-                            id: sectionChoices
-                            spacing: 4
-                            Repeater {
-                                model: root.sections
-                                UI.Pill {
-                                    id: choice
-                                    required property int index
-                                    required property string modelData
-                                    Layout.fillWidth: true
-                                    text: modelData
-                                    flat: true
-                                    selected: index === root.currentTab
-                                    tint: Qt.alpha(UI.Design.accent, 0.16)
-                                    foreground: selected ? UI.Design.accent : UI.Design.ink
-                                    contentItem: RowLayout {
-                                        spacing: 10
-                                        UI.Glyph {
-                                            Layout.leftMargin: 12
-                                            text: [Icons.apps, Icons.clipboard, Icons.folder, Icons.gear][choice.index]
-                                            size: 17
-                                            color: choice.foreground
-                                        }
-                                        UI.UiLabel {
-                                            Layout.fillWidth: true
-                                            text: choice.text
-                                            color: choice.foreground
-                                        }
-                                    }
-                                    onClicked: root.selectSection(index)
-                                }
-                            }
-                        }
-                    }
+                UI.UiLabel {
+                    Layout.fillWidth: true
+                    text: root.sections[root.currentTab]
+                    font.pixelSize: UI.Design.bodySize + 14
+                    font.weight: Font.Bold
+                    font.letterSpacing: 0.4
                 }
-
-                Item { Layout.fillWidth: true }
 
                 UI.Surface {
                     inset: true
@@ -509,6 +437,7 @@ PanelWindow {
                     asynchronous: !root.visible
                     sourceComponent: ClipboardTab {
                         imageViewer: viewer
+                        sidebarBottomMargin: background.footerSpace
                         onPinRequested: image => root.pinImage(image)
                         leftPanelWidth: Math.max(244, Math.min(292, contentStack.width * 0.35))
                         showSearch: false
@@ -547,11 +476,42 @@ PanelWindow {
                     }
                 }
             }
+        }
 
-            PaletteControls {
-                visible: root.currentTab === 0
-                Layout.alignment: Qt.AlignRight
+        RowLayout {
+            id: footer
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: background.contentInset
+            width: root.currentTab === 1 ? clipboardLoader.item?.leftPanelWidth ?? implicitWidth
+                : parent.width - background.contentInset * 2
+            spacing: 4
+
+            Repeater {
+                model: root.sections
+                UI.Pill {
+                    id: sectionButton
+                    required property int index
+                    required property string modelData
+                    Layout.preferredHeight: UI.Design.controlHeight - 4
+                    Layout.preferredWidth: Layout.preferredHeight
+                    symbol: true
+                    text: [Icons.apps, Icons.clipboard, Icons.folder, Icons.gear][index]
+                    hint: modelData
+                    selected: index === root.currentTab
+                    flat: true
+                    Accessible.checked: selected
+                    onClicked: root.selectSection(index)
+
+                    StyledToolTip {
+                        show: sectionButton.hovered || sectionButton.visualFocus
+                        tooltipText: sectionButton.hint
+                    }
+                }
             }
+
+            Item { Layout.fillWidth: true }
+            PaletteControls { visible: root.currentTab === 0 }
         }
     }
 
