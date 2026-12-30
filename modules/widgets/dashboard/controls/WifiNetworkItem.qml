@@ -3,393 +3,226 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import qs.modules.theme
 import qs.modules.components
+import qs.modules.design as UI
 import qs.modules.services
-import qs.config
+import qs.modules.theme
 
 Item {
     id: root
 
     required property WifiAccessPoint network
-
     property bool expanded: false
-
     property bool showProperties: false
     property string savedPassword: ""
     property bool revealPassword: false
+    readonly property bool connected: network?.active ?? false
+    readonly property bool connecting: NetworkService.wifiConnecting
+        && NetworkService.wifiConnectTarget === network
+    readonly property string band: !network?.frequency ? ""
+        : network.frequency >= 5925 ? "6 GHz" : network.is5GHz ? "5 GHz" : "2.4 GHz"
+    signal toggleRequested()
 
-    implicitHeight: contentColumn.implicitHeight + 16
+    implicitHeight: summary.height + (expanded ? details.implicitHeight + UI.Design.gap : 0)
+    clip: true
+    Behavior on implicitHeight {
+        NumberAnimation { duration: UI.Design.slideMs; easing.type: Easing.OutCubic }
+    }
 
     onExpandedChanged: {
-        if (!expanded && root.network) {
-            root.network.askingPassword = false;
+        if (!expanded) {
+            if (network) network.askingPassword = false;
+            showProperties = false;
+            passwordInput.text = "";
         }
     }
 
     onShowPropertiesChanged: {
-        if (showProperties && savedPassword === "") {
-            NetworkService.getWifiPassword(root.network.ssid, (pwd) => {
-                root.savedPassword = pwd;
+        revealPassword = false;
+        savedPassword = "";
+        if (showProperties && network) {
+            const ssid = network.ssid;
+            NetworkService.getWifiPassword(ssid, pwd => {
+                if (root.showProperties && root.network?.ssid === ssid) root.savedPassword = pwd;
             });
         }
     }
 
-    Behavior on implicitHeight {
-        enabled: Config.animDuration > 0
-        NumberAnimation {
-            duration: Config.animDuration
-            easing.type: Easing.OutCubic
-        }
+    Rectangle {
+        anchors.fill: parent
+        radius: root.connected || root.expanded ? UI.Design.innerRadius : UI.Design.rowRadius
+        color: summary.down ? "#2effffff" : summary.hovered ? "#20ffffff"
+            : root.connected ? Qt.alpha(UI.Design.accent, 0.13)
+            : root.expanded ? UI.Design.raised : "transparent"
+        border.color: summary.visualFocus ? UI.Design.accent : "transparent"
+        Behavior on color { ColorAnimation { duration: summary.down ? 0 : UI.Design.feedbackMs } }
     }
 
-    StyledRect {
-        anchors.fill: parent
-        variant: mouseArea.containsMouse ? "focus" : "common"
-        radius: Styling.radius(4)
-    }
-
-    MouseArea {
-        id: mouseArea
-        anchors.fill: parent
+    AbstractButton {
+        id: summary
+        width: parent.width
+        height: Math.max(root.connected ? 60 : 42, contentItem.implicitHeight + 8)
+        leftPadding: 10
+        rightPadding: 12
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.expanded = !root.expanded
+        Accessible.name: (root.network?.ssid || "Hidden network") + (root.connected ? ", connected" : "")
+        onClicked: root.toggleRequested()
+        StyledToolTip {
+            show: summary.hovered && ssid.truncated
+            tooltipText: ssid.text
+        }
+        background: null
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        contentItem: RowLayout {
+            spacing: 10
+            Rectangle {
+                implicitWidth: 32
+                implicitHeight: 32
+                radius: width / 2
+                color: root.connected ? UI.Design.accent : "transparent"
+                UI.Glyph {
+                    anchors.centerIn: parent
+                    readonly property int strength: root.network?.strength ?? 0
+                    text: strength >= 70 ? Icons.wifiHigh : strength >= 40 ? Icons.wifiMedium
+                        : strength > 0 ? Icons.wifiLow : Icons.wifiNone
+                    size: 19
+                    color: root.connected ? UI.Design.surface : UI.Design.ink
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                UI.UiLabel {
+                    Layout.fillWidth: true
+                    id: ssid
+                    text: root.network?.ssid || "Hidden network"
+                    font.weight: root.connected ? Font.Bold : Font.Medium
+                    font.pixelSize: UI.Design.bodySize + (root.connected ? 1 : 0)
+                }
+                UI.UiLabel {
+                    Layout.fillWidth: true
+                    visible: root.connected || root.connecting
+                    text: root.connecting ? "Connecting…" : "Connected"
+                        + (root.band ? "  ·  " + root.band : "")
+                    font.pixelSize: UI.Design.bodySize - 2
+                    color: UI.Design.secondary
+                }
+            }
+            UI.UiLabel {
+                visible: !root.connected && !root.connecting && root.band !== ""
+                text: root.band
+                color: UI.Design.secondary
+                font.pixelSize: UI.Design.bodySize - 3
+            }
+            UI.Glyph {
+                text: root.connected ? Icons.accept : Icons.lock
+                opacity: root.connected || root.network?.isSecure ? 1 : 0
+                size: root.connected ? 17 : 13
+                color: root.connected ? UI.Design.accent : UI.Design.secondary
+            }
+            UI.Glyph {
+                size: 13
+                text: Icons.caretRight
+                color: UI.Design.secondary
+                rotation: root.expanded ? 90 : 0
+                Behavior on rotation {
+                    NumberAnimation { duration: UI.Design.slideMs; easing.type: Easing.OutCubic }
+                }
+            }
+        }
     }
 
     ColumnLayout {
-        id: contentColumn
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        anchors.topMargin: 8
-        spacing: 8
+        id: details
+        y: summary.height
+        x: UI.Design.gap
+        width: parent.width - 2 * x
+        visible: root.expanded || root.height > summary.height
+        enabled: root.expanded
+        spacing: UI.Design.gap
 
-        // Main row with network info
+        SearchInput {
+            id: passwordInput
+            Layout.fillWidth: true
+            visible: root.network?.askingPassword ?? false
+            placeholderText: "Enter password…"
+            passwordMode: true
+            implicitHeight: 40
+            variant: "internalbg"
+            onVisibleChanged: if (visible) Qt.callLater(focusInput)
+            onAccepted: if (text.length) root.connect()
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: UI.Design.gap
+            visible: root.showProperties
+            columns: 2
+            columnSpacing: UI.Design.gap
+            rowSpacing: 5
+
+            UI.UiLabel { text: "BSSID"; color: UI.Design.secondary }
+            UI.UiLabel { Layout.fillWidth: true; text: root.network?.bssid || "Unknown" }
+            UI.UiLabel { text: "Frequency"; color: UI.Design.secondary }
+            UI.UiLabel {
+                Layout.fillWidth: true
+                text: root.network?.frequency ? root.network.frequency + " MHz" : "Unknown"
+            }
+            UI.UiLabel {
+                visible: root.savedPassword !== ""
+                text: "Password"
+                color: UI.Design.secondary
+            }
+            RowLayout {
+                visible: root.savedPassword !== ""
+                Layout.fillWidth: true
+                UI.UiLabel {
+                    Layout.fillWidth: true
+                    text: root.revealPassword ? root.savedPassword : "••••••••"
+                    wrapMode: Text.WrapAnywhere
+                }
+                UI.Pill {
+                    symbol: true
+                    flat: true
+                    hint: root.revealPassword ? "Hide password" : "Show password"
+                    text: Icons.xeyes
+                    onClicked: root.revealPassword = !root.revealPassword
+                }
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 32
-            spacing: 12
-
-            // Wi-Fi signal icon with security indicator
-            Item {
-                width: 24
-                height: 24
-
-                WifiGlyph {
-                    anchors.centerIn: parent
-                    size: 16
-                    strength: root.network?.strength ?? 0
-                    connected: true
-                    enabled: true
-                    color: root.network?.active ? Styling.srItem("overprimary") : Colors.overBackground
-                }
-
-                // Lock icon for secure networks
-                Text {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.margins: -2
-                    visible: root.network?.isSecure ?? false
-                    text: Icons.lock
-                    font.family: Icons.font
-                    font.pixelSize: 10
-                    color: Colors.overSurfaceVariant
-                }
+            spacing: UI.Design.gap
+            UI.Pill {
+                symbol: true
+                text: Icons.info
+                hint: "Network details"
+                StyledToolTip { show: parent.hovered; tooltipText: parent.hint }
+                selected: root.showProperties
+                onClicked: root.showProperties = !root.showProperties
             }
-
-            // Network name and status
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.network?.ssid ?? "Unknown"
-                    font.family: Config.theme.font
-                    font.pixelSize: Config.theme.fontSize
-                    font.weight: Font.Medium
-                    color: Colors.overBackground
-                    elide: Text.ElideRight
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    visible: root.network?.active || root.expanded
-                    text: {
-                        if (root.network?.active)
-                            return "Connected";
-                        if (root.network?.isSecure)
-                            return "Secured";
-                        return "Open";
-                    }
-                    font.family: Config.theme.font
-                    font.pixelSize: Styling.fontSize(-2)
-                    color: Colors.overSurfaceVariant
-                    elide: Text.ElideRight
-
-                    Behavior on opacity {
-                        enabled: Config.animDuration > 0
-                        NumberAnimation {
-                            duration: Config.animDuration / 2
-                        }
-                    }
-                }
+            Item { Layout.fillWidth: true }
+            UI.Pill {
+                symbol: true
+                visible: !root.connected
+                text: Icons.trash
+                foreground: Colors.error
+                hint: "Forget network"
+                StyledToolTip { show: parent.hovered; tooltipText: parent.hint }
+                onClicked: NetworkService.deleteWifiNetwork(root.network.ssid)
             }
-
-            // Frequency badge (5GHz indicator)
-            StyledRect {
-                visible: root.network?.is5GHz ?? false
-                variant: "common"
-                implicitWidth: 32
-                implicitHeight: 18
-                radius: Styling.radius(-4)
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "5G"
-                    font.family: Config.theme.font
-                    font.pixelSize: 10
-                    font.weight: Font.Bold
-                    color: Colors.overSurfaceVariant
-                }
+            UI.Pill {
+                selected: !root.connected
+                enabled: !root.connecting && (!passwordInput.visible || passwordInput.text.length > 0)
+                text: root.connected ? "Disconnect" : root.connecting ? "Connecting…" : "Connect"
+                onClicked: root.connected ? NetworkService.disconnectWifiNetwork() : root.connect()
             }
         }
+    }
 
-        // Expanded content with connect/disconnect button and password input
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: root.expanded
-            spacing: 8
-            opacity: root.expanded ? 1 : 0
-
-            Behavior on opacity {
-                enabled: Config.animDuration > 0
-                NumberAnimation {
-                    duration: Config.animDuration / 2
-                }
-            }
-
-            // Password input (shown when required)
-            SearchInput {
-                id: passwordInput
-                Layout.fillWidth: true
-                visible: root.network?.askingPassword ?? false
-                placeholderText: "Enter password..."
-                passwordMode: true
-                implicitHeight: 40
-                variant: "internalbg"
-
-                onAccepted: {
-                    if (text.length > 0) {
-                        NetworkService.connectToWifiNetwork(root.network, text);
-                        text = "";
-                    }
-                }
-            }
-
-            // Properties details (visible when showProperties is true)
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: root.showProperties
-                spacing: 4
-                
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 1
-                    color: Colors.overSurfaceVariant
-                    opacity: 0.2
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    
-                    Text {
-                        text: "BSSID:"
-                        font.family: Config.theme.font
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.overSurfaceVariant
-                        Layout.preferredWidth: 60
-                    }
-                    Text {
-                        text: root.network?.bssid ?? "Unknown"
-                        font.family: Config.theme.font
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.overBackground
-                        Layout.fillWidth: true
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    
-                    Text {
-                        text: "Frequency:"
-                        font.family: Config.theme.font
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.overSurfaceVariant
-                        Layout.preferredWidth: 60
-                    }
-                    Text {
-                        text: root.network?.frequency + " MHz"
-                        font.family: Config.theme.font
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.overBackground
-                        Layout.fillWidth: true
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    visible: root.savedPassword !== ""
-                    
-                    Text {
-                        text: "Password:"
-                        font.family: Config.theme.font
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.overSurfaceVariant
-                        Layout.preferredWidth: 60
-                    }
-                    
-                    Text {
-                        text: root.revealPassword ? root.savedPassword : "••••••••"
-                        font.family: Config.theme.font
-                        font.pixelSize: Styling.fontSize(-2)
-                        color: Colors.overBackground
-                        Layout.fillWidth: true
-                    }
-
-                    Button {
-                        flat: true
-                        implicitWidth: 24
-                        implicitHeight: 24
-                        background: null
-                        contentItem: Text {
-                            text: Icons.xeyes
-                            font.family: Icons.font
-                            font.pixelSize: 14
-                            color: root.revealPassword ? Colors.primary : Colors.overSurfaceVariant
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                        onClicked: root.revealPassword = !root.revealPassword
-                    }
-                }
-            }
-
-            // Action buttons
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Button {
-                    id: propsButton
-                    flat: true
-                    implicitWidth: 32
-                    implicitHeight: 32
-                    
-                    background: StyledRect {
-                        variant: propsButton.hovered ? "focus" : "internalbg"
-                        radius: Styling.radius(4)
-                    }
-
-                    contentItem: Text {
-                        text: Icons.info
-                        font.family: Icons.font
-                        font.pixelSize: 14
-                        color: root.showProperties ? Colors.primary : Colors.overSurfaceVariant
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-
-                    onClicked: root.showProperties = !root.showProperties
-
-                    StyledToolTip {
-                        visible: propsButton.hovered
-                        tooltipText: "Network details"
-                    }
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                }
-
-                Button {
-                    id: forgetButton
-                    flat: true
-                    implicitWidth: 32
-                    implicitHeight: 32
-                    visible: !root.network?.active
-
-                    background: StyledRect {
-                        variant: forgetButton.hovered ? "focus" : "internalbg"
-                        radius: Styling.radius(4)
-                    }
-
-                    contentItem: Text {
-                        text: Icons.trash
-                        font.family: Icons.font
-                        font.pixelSize: 14
-                        color: Colors.error
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-
-                    onClicked: {
-                        NetworkService.deleteWifiNetwork(root.network.ssid);
-                    }
-
-                    StyledToolTip {
-                        visible: forgetButton.hovered
-                        tooltipText: "Forget network"
-                    }
-                }
-
-                Button {
-                    id: actionButton
-                    flat: true
-                    implicitWidth: 100
-                    implicitHeight: 32
-
-                    background: StyledRect {
-                        variant: root.network?.active ? "internalbg" : "primary"
-                        radius: Styling.radius(4)
-                    }
-
-                    contentItem: Text {
-                        text: {
-                            if (root.network?.active)
-                                return "Disconnect";
-                            if (NetworkService.wifiConnecting && NetworkService.wifiConnectTarget === root.network)
-                                return "Connecting...";
-                            return "Connect";
-                        }
-                        font.family: Config.theme.font
-                        font.pixelSize: Styling.fontSize(-1)
-                        color: root.network?.active ? Colors.overSurfaceVariant : Styling.srItem("primary")
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-
-                    onClicked: {
-                        if (root.network?.active) {
-                            NetworkService.disconnectWifiNetwork();
-                        } else {
-                            if (passwordInput.visible && passwordInput.text.length > 0) {
-                                NetworkService.connectToWifiNetwork(root.network, passwordInput.text);
-                                passwordInput.text = "";
-                            } else {
-                                NetworkService.connectToWifiNetwork(root.network);
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    function connect() {
+        NetworkService.connectToWifiNetwork(network, passwordInput.visible ? passwordInput.text : "");
+        passwordInput.text = "";
     }
 }

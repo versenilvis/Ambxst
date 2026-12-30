@@ -1,246 +1,82 @@
 pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
-import qs.modules.theme
+import QtQuick.Templates as T
 import qs.modules.components
-import qs.config
+import qs.modules.design as UI
 
-// A horizontal slider row with icon for use in popup controls
-Item {
+RowLayout {
     id: root
 
-    signal valueChanged(real newValue)
-    signal iconClicked
-
+    required property string label
+    required property real sliderValue
+    required property url svgSource
     property string icon: ""
-    property url svgSource: ""
-    property int svgSize: 16
-    property real sliderValue: 0
-    property color progressColor: Styling.srItem("overprimary")
-    property bool wavy: false
-    property real wavyAmplitude: 0.8
-    property real wavyFrequency: 8
-    property real iconRotation: 0
-    property real iconScale: 1
+    property bool muted: false
+    property bool canMute: true
+    signal valueChanged(real newValue)
+    signal iconClicked()
 
-    // Internal animated properties
-    property real _animatedWavyAmplitude: wavyAmplitude
-    property real _animatedWavyFrequency: wavyFrequency
-    property real _animatedIconRotation: iconRotation
-    property real _animatedIconScale: iconScale
+    spacing: UI.Design.gap
+    opacity: enabled ? 1 : 0.5
 
-    // Animate wavy properties
-    Behavior on _animatedWavyAmplitude {
-        enabled: Config.animDuration > 0
-        NumberAnimation {
-            duration: Config.animDuration
-            easing.type: Easing.OutQuart
+    T.AbstractButton {
+        id: action
+        enabled: root.canMute
+        hoverEnabled: true
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: (root.muted ? "Unmute " : "Mute ") + root.label
+        Accessible.ignored: !root.canMute
+        Layout.preferredWidth: UI.Design.controlHeight
+        Layout.preferredHeight: UI.Design.controlHeight
+        onClicked: root.iconClicked()
+        StyledToolTip {
+            show: action.hovered && action.enabled
+            tooltipText: action.Accessible.name
         }
-    }
-    Behavior on _animatedWavyFrequency {
-        enabled: Config.animDuration > 0
-        NumberAnimation {
-            duration: Config.animDuration
-            easing.type: Easing.OutQuart
+        HoverHandler { enabled: action.enabled; cursorShape: Qt.PointingHandCursor }
+        background: Rectangle {
+            radius: height / 2
+            color: action.down ? "#36ffffff" : action.hovered ? "#21ffffff" : "transparent"
+            border.color: action.visualFocus ? UI.Design.accent : "transparent"
+            Behavior on color { ColorAnimation { duration: action.down ? 0 : UI.Design.feedbackMs } }
         }
-    }
-    Behavior on _animatedIconRotation {
-        enabled: Config.animDuration > 0
-        NumberAnimation {
-            duration: 400
-            easing.type: Easing.OutCubic
-        }
-    }
-    Behavior on _animatedIconScale {
-        enabled: Config.animDuration > 0
-        NumberAnimation {
-            duration: 400
-            easing.type: Easing.OutCubic
-        }
-    }
-
-    // Sync animated properties
-    onWavyAmplitudeChanged: _animatedWavyAmplitude = wavyAmplitude
-    onWavyFrequencyChanged: _animatedWavyFrequency = wavyFrequency
-    onIconRotationChanged: _animatedIconRotation = iconRotation
-    onIconScaleChanged: _animatedIconScale = iconScale
-
-    implicitHeight: 36
-    implicitWidth: 200
-
-    RowLayout {
-        anchors.fill: parent
-        spacing: 8
-
-        // Icon button
-        Item {
-            Layout.preferredWidth: 24
-            Layout.preferredHeight: 24
-            Layout.alignment: Qt.AlignVCenter
-
-            Text {
-                id: iconText
-                visible: root.svgSource.toString().length === 0
-                anchors.centerIn: parent
-                text: root.icon
-                font.family: Icons.font
-                font.pixelSize: 18
-                color: iconMouseArea.containsMouse ? Styling.srItem("overprimary") : Colors.overBackground
-                rotation: root._animatedIconRotation
-                scale: root._animatedIconScale
-
-                Behavior on color {
-                    enabled: Config.animDuration > 0
-                    ColorAnimation {
-                        duration: Config.animDuration / 2
-                    }
-                }
-            }
-
+        contentItem: Item {
+            readonly property color tint: root.muted ? UI.Design.accent : UI.Design.ink
             SvgIcon {
-                visible: root.svgSource.toString().length > 0
                 anchors.centerIn: parent
+                visible: source.toString() !== ""
                 source: root.svgSource
-                size: root.svgSize
-                color: iconMouseArea.containsMouse ? Styling.srItem("overprimary") : Colors.overBackground
-                rotation: root._animatedIconRotation
-                scale: root._animatedIconScale
+                size: root.canMute ? 17 : 20
+                color: parent.tint
             }
-
-            MouseArea {
-                id: iconMouseArea
-                anchors.fill: parent
-                anchors.margins: -4
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.iconClicked()
+            UI.Glyph {
+                anchors.centerIn: parent
+                visible: root.svgSource.toString() === ""
+                text: root.icon
+                color: parent.tint
             }
         }
+    }
 
-        // Slider
-        Item {
-            id: sliderContainer
-            Layout.fillWidth: true
-            Layout.preferredHeight: 20
-            Layout.alignment: Qt.AlignVCenter
+    UI.LevelSlider {
+        id: slider
+        Layout.fillWidth: true
+        Accessible.name: root.label
+        muted: root.muted
+        value: root.sliderValue
+        onMoved: root.valueChanged(value)
 
-            property real animatedProgress: root.sliderValue
-
-            Behavior on animatedProgress {
-                enabled: Config.animDuration > 0
-                NumberAnimation {
-                    duration: Config.animDuration
-                    easing.type: Easing.OutQuart
-                }
-            }
-
-            // Background track
-            Rectangle {
-                anchors.left: dragHandle.right
-                anchors.leftMargin: 4
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                height: 4
-                radius: Styling.radius(0) / 4
-                color: Colors.surfaceBright
-            }
-
-            // Progress fill (wavy or solid)
-            WavyLine {
-                anchors.left: parent.left
-                anchors.right: dragHandle.left
-                anchors.rightMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                frequency: root._animatedWavyFrequency
-                color: root.progressColor
-                amplitudeMultiplier: root._animatedWavyAmplitude
-                height: 32
-                lineWidth: 4
-                fullLength: sliderContainer.width
-                visible: root.wavy
-                z: 1
-            }
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: dragHandle.left
-                anchors.rightMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
-                height: 4
-                radius: Styling.radius(0) / 4
-                color: root.progressColor
-                visible: !root.wavy
-                z: 1
-            }
-
-            // Drag handle
-            Rectangle {
-                id: dragHandle
-                anchors.verticalCenter: parent.verticalCenter
-                x: sliderContainer.width * sliderContainer.animatedProgress - width / 2
-                width: mouseArea.pressed ? 2 : 4
-                height: mouseArea.pressed ? 20 : 16
-                radius: Styling.radius(0)
-                color: Colors.overBackground
-                z: 2
-
-                Behavior on width {
-                    enabled: Config.animDuration > 0
-                    NumberAnimation {
-                        duration: Config.animDuration
-                        easing.type: Easing.OutQuart
-                    }
-                }
-                Behavior on height {
-                    enabled: Config.animDuration > 0
-                    NumberAnimation {
-                        duration: Config.animDuration
-                        easing.type: Easing.OutQuart
-                    }
-                }
-            }
-
-            // Tooltip
-            StyledToolTip {
-                tooltipText: `${Math.round(root.sliderValue * 100)}%`
-                visible: mouseArea.pressed || mouseArea.containsMouse || iconMouseArea.containsMouse
-                x: dragHandle.x + dragHandle.width / 2 - width / 2
-                y: dragHandle.y - height - 5
-            }
-
-            MouseArea {
-                id: mouseArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                preventStealing: true
-
-                function calculateValue(mouseX: real): real {
-                    return Math.max(0, Math.min(1, mouseX / sliderContainer.width));
-                }
-
-                onPressed: mouse => {
-                    root.sliderValue = calculateValue(mouse.x);
-                    root.valueChanged(root.sliderValue);
-                }
-
-                onPositionChanged: mouse => {
-                    if (pressed) {
-                        root.sliderValue = calculateValue(mouse.x);
-                        root.valueChanged(root.sliderValue);
-                    }
-                }
-
-                onWheel: wheel => {
-                    const step = 0.05;
-                    if (wheel.angleDelta.y > 0) {
-                        root.sliderValue = Math.min(1, root.sliderValue + step);
-                    } else {
-                        root.sliderValue = Math.max(0, root.sliderValue - step);
-                    }
-                    root.valueChanged(root.sliderValue);
-                }
-            }
+        UI.UiLabel {
+            visible: slider.enabled && (slider.hovered || slider.pressed || slider.visualFocus)
+            x: Math.max(0, Math.min(slider.width - width, slider.visualPosition * slider.width - width / 2))
+            anchors.bottom: parent.verticalCenter
+            anchors.bottomMargin: UI.Design.gap
+            font.pixelSize: UI.Design.bodySize - 2
+            font.weight: Font.Bold
+            font.features: ({"tnum": 1})
+            text: Math.round((slider.pressed ? slider.value : root.sliderValue) * 100) + "%"
         }
     }
 }

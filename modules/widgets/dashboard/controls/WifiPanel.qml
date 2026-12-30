@@ -91,6 +91,7 @@ Item {
                 width: root.contentWidth
                 anchors.horizontalCenter: parent.horizontalCenter
                 network: parent.modelData
+                onToggleRequested: expanded = !expanded
             }
         }
 

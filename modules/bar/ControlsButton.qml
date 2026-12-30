@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import qs.modules.design as UI
 import qs.modules.services
 import qs.modules.components
 import qs.modules.theme
@@ -78,131 +79,58 @@ Item {
         id: controlsPopup
         anchorItem: buttonBg
         bar: root.bar
-        popupPadding: 16
+        popupPadding: UI.Design.inset
         onIsOpenChanged: if (isOpen) Brightness.refresh()
-
-        contentWidth: 220
-        // Fixed height calculation to prevent expansion animation on first open
-        // 3 rows * 36px + 2 gaps * 12px = 132px
-        contentHeight: 132 + popupPadding * 2
+        contentWidth: 244
+        contentHeight: slidersColumn.implicitHeight + popupPadding * 2
 
         ColumnLayout {
             id: slidersColumn
             anchors.fill: parent
-            spacing: 12
+            spacing: UI.Design.gap
 
-            // Volume Slider
             ControlSliderRow {
-                id: volumeRow
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                Layout.rightMargin: 8
-
+                label: Audio.isHeadphones ? "Headphones" : "Speakers"
+                enabled: !!Audio.sink?.audio
                 svgSource: root.outputIconSource
                 sliderValue: Audio.volume
-                progressColor: Audio.muted ? Colors.outline : Styling.srItem("overprimary")
-                wavy: true
-                wavyAmplitude: Audio.muted ? 0.5 : 1.5 * sliderValue
-                wavyFrequency: Audio.muted ? 1.0 : 8.0 * sliderValue
-
-                onValueChanged: newValue => {
-                    Audio.setVolume(newValue);
-                }
-
-                onIconClicked: {
-                    Audio.toggleMute();
-                }
-
-                property real audioVol: Audio.volume
-                onAudioVolChanged: {
-                    volumeRow.sliderValue = Audio.volume;
-                }
+                muted: Audio.muted
+                onValueChanged: value => Audio.setVolume(value)
+                onIconClicked: Audio.toggleMute()
             }
 
-            // Microphone Slider
             ControlSliderRow {
-                id: micRow
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                Layout.rightMargin: 8
-
+                label: "Microphone"
+                enabled: !!Audio.source?.audio
                 svgSource: Audio.micMuted ? "" : Qt.resolvedUrl("../../assets/icons/streamline/mic.svg")
                 icon: Icons.micSlash
                 sliderValue: Audio.micVolume
-                progressColor: Audio.micMuted ? Colors.outline : Styling.srItem("overprimary")
-                wavy: true
-                wavyAmplitude: Audio.micMuted ? 0.5 : 1.5 * sliderValue
-                wavyFrequency: Audio.micMuted ? 1.0 : 8.0 * sliderValue
-
-                onValueChanged: newValue => {
-                    Audio.setMicVolume(newValue);
-                }
-
-                onIconClicked: {
-                    Audio.toggleMicMute();
-                }
-
-                property real audioMicVol: Audio.micVolume
-                onAudioMicVolChanged: {
-                    micRow.sliderValue = Audio.micVolume;
-                }
+                muted: Audio.micMuted
+                onValueChanged: value => Audio.setMicVolume(value)
+                onIconClicked: Audio.toggleMicMute()
             }
 
-            // Brightness Slider
             ControlSliderRow {
-                id: brightnessRow
                 Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                Layout.rightMargin: 8
-
-                property var currentMonitor: Brightness.getMonitorForScreen(root.bar.screen)
-
+                readonly property var currentMonitor: Brightness.getMonitorForScreen(root.bar.screen)
+                label: "Brightness"
+                enabled: Brightness.syncBrightness ? Brightness.monitors.some(m => m?.ready)
+                    : !!currentMonitor?.ready
+                canMute: false
                 svgSource: Qt.resolvedUrl("../../assets/icons/streamline/brightness.svg")
-                svgSize: 19
-                sliderValue: currentMonitor?.brightness ?? 0.5
-                progressColor: Styling.srItem("overprimary")
-                wavy: true
-                wavyAmplitude: 1.5 * sliderValue
-                wavyFrequency: 8.0 * sliderValue
-                iconRotation: (sliderValue / 1.0) * 180
-                iconScale: 0.9 + (sliderValue / 1.0) * 0.15
-
-                onValueChanged: newValue => {
+                sliderValue: currentMonitor?.brightness ?? 0
+                onValueChanged: value => {
                     if (Brightness.syncBrightness) {
-                        for (let i = 0; i < Brightness.monitors.length; i++) {
-                            let mon = Brightness.monitors[i];
-                            if (mon && mon.ready) {
-                                mon.setBrightness(newValue);
-                            }
+                        for (const monitor of Brightness.monitors) {
+                            if (monitor?.ready) monitor.setBrightness(value);
                         }
-                    } else if (currentMonitor && currentMonitor.ready) {
-                        currentMonitor.setBrightness(newValue);
-                    }
-                }
-
-                onIconClicked: {}
-
-                onCurrentMonitorChanged: {
-                    if (currentMonitor) {
-                        sliderValue = currentMonitor.brightness;
-                    }
-                }
-
-                property real monitorBrightness: currentMonitor?.brightness ?? 0.0
-                onMonitorBrightnessChanged: {
-                    if (brightnessRow.currentMonitor) {
-                        brightnessRow.sliderValue = brightnessRow.currentMonitor.brightness;
+                    } else if (currentMonitor?.ready) {
+                        currentMonitor.setBrightness(value);
                     }
                 }
             }
         }
-    }
-
-    Component.onCompleted: {
-        // Initialize values
-        volumeRow.sliderValue = Audio.volume;
-        micRow.sliderValue = Audio.micVolume;
-        if (brightnessRow.currentMonitor?.ready)
-            brightnessRow.sliderValue = brightnessRow.currentMonitor.brightness;
     }
 }

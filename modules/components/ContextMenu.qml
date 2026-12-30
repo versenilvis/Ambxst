@@ -34,7 +34,8 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-    exclusiveZone: 0
+    // Cursor coordinates include the space reserved by bars.
+    exclusionMode: ExclusionMode.Ignore
 
     mask: Region {
         item: menuContainer

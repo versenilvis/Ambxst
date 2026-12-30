@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Quickshell
+import qs.modules.design as UI
 import qs.modules.services
 import qs.modules.components
 import qs.modules.theme
@@ -112,97 +113,160 @@ Item {
         anchorItem: buttonBg
         bar: root.bar
         popupPadding: 12
+        horizontalOffset: 20
+        contentWidth: 332
+        contentHeight: popupPadding * 2 + header.implicitHeight + UI.Design.gap
+            + Math.min(350, Math.max(60, networkList.contentHeight))
 
-        // Shift ONLY the dropdown menu 20px to the right
-        anchor.rect.x: root.vertical ? (barAtLeft ? anchorItem.width + visualMargin - shadowMargin : -totalWidth + shadowMargin - visualMargin) : ((anchorItem.width - totalWidth) / 2) + 20
-
-        contentWidth: 320
-        contentHeight: Math.max(100, Math.min(400, (networkList.count * 52) + 64))
-
-        // Rescan when opening
         onIsOpenChanged: {
-            if (isOpen && NetworkService.wifiEnabled) {
-                NetworkService.rescanWifi();
+            if (isOpen && NetworkService.wifiEnabled) NetworkService.rescanWifi();
+            if (!isOpen) {
+                networkList.openNetwork = null;
+                networkList.positionViewAtBeginning();
             }
         }
 
         ColumnLayout {
             anchors.fill: parent
-            spacing: 8
+            spacing: UI.Design.gap
 
-            PanelTitlebar {
-                title: "Wi-Fi"
-                statusText: NetworkService.wifiConnecting ? "Connecting..." : (NetworkService.wifiStatus === "limited" ? "Limited" : "")
-                statusColor: NetworkService.wifiStatus === "limited" ? Colors.warning : Styling.srItem("overprimary")
-                showToggle: true
-                toggleChecked: NetworkService.wifiEnabled
+            RowLayout {
+                id: header
+                Layout.fillWidth: true
+                Layout.leftMargin: UI.Design.gap
+                Layout.rightMargin: UI.Design.gap
+                spacing: 4
 
-                actions: [
-                    {
-                        icon: Icons.globe,
-                        tooltip: "Open captive portal",
-                        enabled: NetworkService.wifiStatus === "limited",
-                        onClicked: function () {
-                            NetworkService.openPublicWifiPortal();
-                        }
-                    },
-                    {
-                        icon: Icons.popOpen,
-                        tooltip: "Network settings",
-                        onClicked: function () {
-                            Quickshell.execDetached(["nm-connection-editor"]);
-                        }
-                    },
-                    {
-                        icon: Icons.sync,
-                        tooltip: "Rescan networks",
-                        enabled: NetworkService.wifiEnabled,
-                        loading: NetworkService.wifiScanning,
-                        onClicked: function () {
-                            NetworkService.rescanWifi();
-                        }
+                UI.UiLabel {
+                    text: "Wi-Fi"
+                    font.pixelSize: UI.Design.bodySize + 4
+                    font.weight: Font.Bold
+                }
+                UI.UiLabel {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 4
+                    text: NetworkService.wifiConnecting ? "Connecting…"
+                        : NetworkService.wifiStatus === "limited" ? "Limited"
+                        : NetworkService.wifiScanning ? "Scanning…" : ""
+                    color: NetworkService.wifiStatus === "limited" ? Colors.warning : UI.Design.secondary
+                    font.pixelSize: UI.Design.bodySize - 2
+                }
+                UI.Pill {
+                    visible: NetworkService.wifiStatus === "limited"
+                    text: Icons.globe
+                    StyledToolTip { show: parent.hovered; tooltipText: parent.hint }
+                    symbol: true
+                    flat: true
+                    hint: "Open captive portal"
+                    foreground: Colors.warning
+                    onClicked: NetworkService.openPublicWifiPortal()
+                }
+                UI.Pill {
+                    text: Icons.sync
+                    StyledToolTip { show: parent.hovered; tooltipText: parent.hint }
+                    symbol: true
+                    flat: true
+                    hint: "Rescan networks"
+                    enabled: NetworkService.wifiEnabled && !NetworkService.wifiScanning
+                    onClicked: NetworkService.rescanWifi()
+                }
+                UI.Pill {
+                    text: Icons.gear
+                    StyledToolTip { show: parent.hovered; tooltipText: parent.hint }
+                    symbol: true
+                    flat: true
+                    hint: "Network settings"
+                    onClicked: Quickshell.execDetached(["nm-connection-editor"])
+                }
+                Switch {
+                    id: wifiToggle
+                    Accessible.name: "Wi-Fi"
+                    Layout.leftMargin: UI.Design.gap
+                    padding: 0
+                    implicitWidth: indicator.implicitWidth
+                    implicitHeight: UI.Design.controlHeight
+                    checked: NetworkService.wifiEnabled
+                    onToggled: {
+                        NetworkService.enableWifi(checked);
+                        if (checked) NetworkService.rescanWifi();
                     }
-                ]
-
-                onToggleChanged: checked => {
-                    NetworkService.enableWifi(checked);
-                    if (checked) {
-                        NetworkService.rescanWifi();
+                    hoverEnabled: true
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    background: null
+                    contentItem: null
+                    indicator: Rectangle {
+                        implicitWidth: 42
+                        implicitHeight: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        radius: height / 2
+                        color: wifiToggle.checked ? UI.Design.accent : UI.Design.selected
+                        border.color: wifiToggle.visualFocus || wifiToggle.hovered
+                            ? UI.Design.ink : "transparent"
+                        Behavior on color { ColorAnimation { duration: UI.Design.feedbackMs } }
+                        Rectangle {
+                            x: 2 + wifiToggle.visualPosition * (parent.width - width - 4)
+                            y: 2
+                            width: height
+                            height: parent.height - 4
+                            radius: height / 2
+                            color: wifiToggle.checked ? UI.Design.surface : UI.Design.ink
+                            Behavior on x {
+                                enabled: !wifiToggle.pressed
+                                NumberAnimation { duration: UI.Design.slideMs; easing.type: Easing.OutCubic }
+                            }
+                        }
                     }
                 }
             }
 
             ListView {
                 id: networkList
+                property var openNetwork: null
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                spacing: 4
+                boundsBehavior: Flickable.StopAtBounds
                 model: NetworkService.friendlyWifiNetworks
+                UI.MenuWheel { view: networkList }
 
-                delegate: WifiNetworkItem {
+                delegate: Column {
+                    id: row
                     required property var modelData
-                    id: networkItem
+                    required property int index
                     width: networkList.width
-                    network: modelData
+
+                    UI.UiLabel {
+                        visible: row.index === (NetworkService.active ? 1 : 0)
+                        width: parent.width
+                        height: UI.Design.controlHeight
+                        leftPadding: UI.Design.gap
+                        text: NetworkService.active ? "Other Networks" : "Available Networks"
+                        font.pixelSize: UI.Design.bodySize - 2
+                        font.weight: Font.DemiBold
+                        color: UI.Design.secondary
+                    }
+
+                    WifiNetworkItem {
+                        width: parent.width
+                        network: row.modelData
+                        expanded: networkList.openNetwork === network
+                        onToggleRequested: networkList.openNetwork = expanded ? null : network
+                        onHeightChanged: {
+                            if (expanded && wifiPopup.isOpen)
+                                networkList.positionViewAtIndex(row.index, ListView.Contain);
+                        }
+                    }
                 }
 
-                ScrollBar.vertical: ScrollBar {
-                    active: networkList.moving || networkList.flicking
-                }
-            }
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-            // Empty state
-            Text {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                visible: networkList.count === 0 && !NetworkService.wifiScanning
-                text: NetworkService.wifiEnabled ? "No networks found" : "Wi-Fi is disabled"
-                font.family: Config.theme.font
-                font.pixelSize: Config.theme.fontSize
-                color: Colors.overSurfaceVariant
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+                UI.UiLabel {
+                    anchors.centerIn: parent
+                    visible: networkList.count === 0
+                    text: !NetworkService.wifiEnabled ? "Wi-Fi is off"
+                        : NetworkService.wifiScanning ? "Looking for networks…" : "No networks found"
+                    color: UI.Design.secondary
+                }
             }
         }
     }
