@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-48 -48 96 96">
+  <linearGradient id="scan" gradientUnits="userSpaceOnUse" x1="0" y1="-25" x2="0" y2="25">
+    <stop stop-color="#73caff"/><stop offset=".04" stop-color="#f2ffff"/>
+    <stop offset=".36" stop-color="#69f2cc"/><stop offset="1" stop-color="#60daa2"/>
+  </linearGradient>
+  <g fill="none" stroke="url(#scan)" stroke-width="3.2" stroke-linecap="round">
+    <path d="M-12 -24H-14A10 10 0 0 0 -24 -14V-12 M12 -24H14A10 10 0 0 1 24 -14V-12
+             M-12 24H-14A10 10 0 0 1 -24 14V12 M12 24H14A10 10 0 0 0 24 14V12"/>
+    <path d="M-12 -9V-5 M12 -9V-5 M1 -8V0Q1 3 -2 3 M-9 10C-5 15 5 15 9 10"/>
+  </g>
+</svg>

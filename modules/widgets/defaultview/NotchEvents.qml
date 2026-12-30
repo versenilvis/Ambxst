@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import Quickshell.Io
+import qs.modules.notch
 import qs.modules.theme
 import qs.modules.services
 import qs.config
@@ -37,8 +38,10 @@ Item {
 
     // compact dynamic island pill width tailored to content
     readonly property real batteryContentWidth: Math.max(160, remainingTimeText.implicitWidth + 88)
-    implicitWidth: current ? (isBattery ? batteryContentWidth : (eventRow.implicitWidth + (expanded ? 48 : 28))) : 0
-    implicitHeight: current ? 36 : 0
+    readonly property bool facePreview: current?.mode === "faceid" || current?.mode === "faceid-fail"
+    implicitWidth: !current ? 0 : facePreview ? 100 : isBattery ? batteryContentWidth
+        : eventRow.implicitWidth + (expanded ? 48 : 28)
+    implicitHeight: facePreview ? 96 : current ? 36 : 0
 
     property var eventQueue: []
 
@@ -79,7 +82,7 @@ Item {
     // Only runs while something is on screen; idle costs nothing.
     Timer {
         id: dismissTimer
-        interval: 3600
+        interval: root.facePreview ? 2980 : 3600
         running: root.current !== null
         repeat: false
         onTriggered: {
@@ -286,6 +289,11 @@ Item {
             const pct = root.batteryPct !== "" ? root.batteryPct : "82";
             const lvl = root.batteryLevel >= 0 ? root.batteryLevel : 0.82;
             switch (kind) {
+            case "faceid":
+            case "faceid-fail":
+                previewScan.restart();
+                root.displayEvent({ mode: kind, icon: "", label: "", value: "", meter: -1, pulse: false });
+                break;
             case "charging":
                 root.show(Icons.lightning, Colors.green, "", pct, lvl, true, Battery.timeToFull ? Battery.timeToFull : "45m", "charging");
                 break;
@@ -314,7 +322,7 @@ Item {
                 root.show(Icons.bluetooth, Colors.outline, root.connectedBluetoothName(), "");
                 break;
             default:
-                return "unknown kind: " + kind + " (charging full unplug low critical wifi wifioff bt btoff)";
+                return "unknown kind: " + kind + " (faceid faceid-fail charging full unplug low critical wifi wifioff bt btoff)";
             }
             return "shown: " + kind;
         }
@@ -357,6 +365,24 @@ Item {
             return cleaned;
 
         return "Discharging";
+    }
+
+    // Preview timing is independent of authentication.
+    Timer {
+        id: previewScan
+        interval: 1120
+    }
+
+    Loader {
+        anchors.centerIn: parent
+        active: root.facePreview
+        opacity: root.closing ? 0 : 1
+        Behavior on opacity { NumberAnimation { duration: Math.min(140, Config.animDuration) } }
+        sourceComponent: FaceScan {
+            motion: Config.animDuration
+            phase: previewScan.running ? FaceScan.Scanning
+                : root.current?.mode === "faceid-fail" ? FaceScan.Failure : FaceScan.Success
+        }
     }
 
     // minimalist 3-part layout for battery and charging events
@@ -539,7 +565,7 @@ Item {
         id: eventRow
         anchors.centerIn: parent
         spacing: root.expanded ? 10 : 0
-        visible: root.current !== null && !root.isBattery
+        visible: root.current !== null && !root.isBattery && !root.facePreview
         opacity: root.closing ? 0 : 1
 
         Behavior on opacity {
@@ -592,7 +618,7 @@ Item {
             Connections {
                 target: root
                 function onArrivedChanged() {
-                    if (root.arrived && !root.isBattery)
+                    if (root.arrived && !root.isBattery && !root.facePreview)
                         pingAnim.restart();
                 }
             }

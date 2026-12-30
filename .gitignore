@@ -5,3 +5,5 @@ checkerror.txt
 ambxst-daemon/target/
 bin/
 !ambxst-daemon/src/bin/
+
+/exports/

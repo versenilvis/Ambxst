@@ -9,6 +9,7 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.modules.components
 import qs.modules.corners
+import qs.modules.notch
 import qs.modules.theme
 import qs.modules.widgets.dashboard.widgets
 import qs.config
@@ -397,6 +398,57 @@ WlSessionLockSurface {
                         font.pixelSize: 32
                         visible: userAvatar.status !== Image.Ready
                     }
+
+                    FaceAuth {
+                        id: faceAuth
+                        visible: root.lockActive
+                        onFinished: matched => {
+                            if (!root.lockActive || root.authenticating || !root.startAnim)
+                                return;
+                            if (matched) {
+                                passwordInput.clear();
+                                root.startAnim = false;
+                                unlockTimer.start();
+                            } else {
+                                root.errorMessage = "Face not recognized. Use your password or retry.";
+                                passwordInput.forceActiveFocus();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        color: Colors.background
+                        visible: faceAuth.busy
+                        FaceScan {
+                            anchors.centerIn: parent
+                            phase: FaceScan.Scanning
+                            motion: Config.animDuration
+                        }
+                    }
+
+                    AbstractButton {
+                        anchors.fill: parent
+                        visible: !!faceAuth.info.lock && !!faceAuth.info.ready
+                        enabled: !root.authenticating && root.startAnim && !root.failLockSecondsLeft
+                        hoverEnabled: true
+                        Accessible.name: faceAuth.busy ? "Cancel scan" : "Scan face"
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        background: Rectangle {
+                            color: "transparent"
+                            radius: avatarContainer.radius
+                            border.width: parent.hovered || parent.visualFocus ? 2 : 0
+                            border.color: Colors.overBackground
+                        }
+                        onClicked: {
+                            root.errorMessage = "";
+                            if (faceAuth.busy)
+                                faceAuth.cancel();
+                            else
+                                faceAuth.scan();
+                        }
+                    }
                 }
 
                 // Password field
@@ -483,11 +535,13 @@ WlSessionLockSurface {
                                 }
                             }
 
+                            onTextEdited: if (faceAuth.busy) faceAuth.cancel()
                             onAccepted: {
                                 if (passwordInput.text.trim() === "")
                                     return;
 
                                 // Guardar contraseña y limpiar campo inmediatamente
+                                faceAuth.cancel();
                                 authPasswordHolder.password = passwordInput.text;
                                 passwordInput.text = "";
 

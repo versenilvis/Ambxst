@@ -1,0 +1,41 @@
+import QtQuick
+
+Window {
+    id: window
+    visible: true
+    width: scene.width
+    height: scene.height
+    property int frame: 0
+    readonly property real ms: frame * 1000 / fps
+    readonly property int fps: FPS_VALUE
+    readonly property int count: COUNT_VALUE
+    Item {
+        id: scene
+        width: WIDTH_VALUE
+        height: HEIGHT_VALUE
+        Rectangle {
+            anchors.centerIn: parent
+            width: scene.width
+            height: scene.height
+            radius: 28
+            color: "black"
+            visible: BACKGROUND_VALUE
+        }
+        COMPONENT_VALUE
+    }
+    Timer {
+        id: timer
+        interval: 20
+        running: true
+        onTriggered: scene.grabToImage(image => {
+            if (!image.saveToFile("frame" + window.frame + ".png")) {
+                Qt.exit(1);
+                return;
+            }
+            if (++window.frame === window.count)
+                Qt.quit();
+            else
+                timer.restart();
+        }, Qt.size(scene.width * 2, scene.height * 2))
+    }
+}

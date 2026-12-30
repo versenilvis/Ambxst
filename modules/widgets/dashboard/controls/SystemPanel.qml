@@ -83,7 +83,14 @@ Item {
                     id: titlebar
                     width: root.contentWidth
                     anchors.horizontalCenter: parent.horizontalCenter
-                    title: root.currentSection === "" ? "System" : (root.currentSection === "system" ? "System Resources" : (root.currentSection.charAt(0).toUpperCase() + root.currentSection.slice(1)))
+                    title: {
+                        switch (root.currentSection) {
+                        case "": return "System";
+                        case "system": return "System Resources";
+                        case "face": return "Face Unlock";
+                        default: return root.currentSection.charAt(0).toUpperCase() + root.currentSection.slice(1);
+                        }
+                    }
                     statusText: ""
 
                     actions: {
@@ -138,6 +145,17 @@ Item {
                             text: "Idle"
                             sectionId: "idle"
                         }
+                        SectionButton {
+                            text: "Face Unlock"
+                            sectionId: "face"
+                        }
+                    }
+
+                    Loader {
+                        Layout.fillWidth: true
+                        active: root.currentSection === "face"
+                        visible: active
+                        sourceComponent: FaceSetup {}
                     }
 
                     // =====================
