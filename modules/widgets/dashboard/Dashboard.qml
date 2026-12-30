@@ -100,8 +100,7 @@ NotchAnimationBehavior {
             text: "Clipboard"
             onClicked: {
                 Visibilities.setActiveModule("");
-                GlobalStates.commandPaletteTab = 1;
-                GlobalStates.commandPaletteVisible = true;
+                GlobalStates.clipboardVisible = true;
             }
         }
         NotchAction {

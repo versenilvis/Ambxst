@@ -24,6 +24,7 @@ import qs.modules.lockscreen
 import qs.modules.dock
 import qs.modules.globals
 import qs.modules.widgets.dashboard.emoji
+import qs.modules.widgets.dashboard.clipboard
 import qs.config
 import "modules/tools"
 
@@ -222,6 +223,14 @@ ShellRoot {
 
     CommandPalette {
         id: commandPalette
+    }
+
+    // Keep pinned images alive after closing clipboard history.
+    Loader {
+        id: clipboardWindowLoader
+        active: GlobalStates.clipboardVisible
+        sourceComponent: ClipboardWindow {}
+        onLoaded: active = true
     }
 
     // Emoji Picker floating window

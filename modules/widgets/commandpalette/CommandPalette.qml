@@ -3,10 +3,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
-import qs.modules.pins
 import qs.modules.design as UI
 import qs.modules.theme
 import qs.modules.components
@@ -14,7 +12,6 @@ import qs.modules.globals
 import qs.config
 import "../../design/Symbols.js" as Symbols
 import qs.modules.widgets.dashboard.widgets
-import qs.modules.widgets.dashboard.clipboard
 import qs.modules.widgets.dashboard.controls
 
 PanelWindow {
@@ -41,16 +38,12 @@ PanelWindow {
     visible: GlobalStates.commandPaletteVisible
     color: "transparent"
 
-    // Keep the drag source mapped, but let the application below receive the drop.
-    readonly property bool exporting: clipboardLoader.item?.exporting ?? false
-    mask: Region { item: root.exporting ? null : root.contentItem }
-
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: visible && !exporting ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     readonly property int currentTab: GlobalStates.commandPaletteTab
-    readonly property var sections: ["Apps", "Clipboard", "Files", "Settings"]
+    readonly property var sections: ["Apps", "Files", "Settings"]
     property bool listMode: false
 
     function selectSection(index) {
@@ -64,45 +57,43 @@ PanelWindow {
         enabled: root.visible
         autoRepeat: false
         onActivated: {
-            if (viewer.active && !viewer.closing) viewer.close();
-            else if (widgetsLoader.item?.optionsOpen) widgetsLoader.item.dismissOptions();
+            if (widgetsLoader.item?.optionsOpen) widgetsLoader.item.dismissOptions();
             else GlobalStates.commandPaletteVisible = false;
         }
     }
 
     Shortcut {
         sequence: "Shift+Return"
-        enabled: root.visible && root.currentTab === 0 && !viewer.active && !sharedSearch.inputMethodComposing
+        enabled: root.visible && root.currentTab === 0 && !sharedSearch.inputMethodComposing
         onActivated: widgetsLoader.item?.showOptions()
     }
 
     Shortcut {
         sequence: "Alt+Right"
-        enabled: root.visible && !viewer.active
+        enabled: root.visible
         onActivated: root.cycleTab(1)
     }
 
     Shortcut {
         sequence: "Alt+Left"
-        enabled: root.visible && !viewer.active
+        enabled: root.visible
         onActivated: root.cycleTab(-1)
     }
 
     Shortcut {
         sequence: "Ctrl+Tab"
-        enabled: root.visible && !viewer.active
+        enabled: root.visible
         onActivated: root.cycleTab(1)
     }
 
     Shortcut {
         sequence: "Ctrl+Shift+Tab"
-        enabled: root.visible && !viewer.active
+        enabled: root.visible
         onActivated: root.cycleTab(-1)
     }
 
     readonly property var searchPlaceholders: [
         "Search apps",
-        "Search clipboard",
         "Search files",
         "Search settings"
     ]
@@ -110,18 +101,10 @@ PanelWindow {
     // Route the shared field's text to whichever tab is showing. Apps also mirrors
     // into GlobalStates because its launcher already reads from there.
     function applySearch(text) {
-        const item = root.currentTabItem();
-        if (root.currentTab === 0) {
+        if (root.currentTab === 0)
             GlobalStates.launcherSearchText = text;
-            return;
-        }
-        if (root.currentTab === 2) return; // Files binds directly to sharedSearch.
-        if (item && item.searchText !== undefined) {
-            item.searchText = text;
-        }
-        if (item && item.searchQuery !== undefined) {
-            item.searchQuery = text;
-        }
+        else if (root.currentTab === 2 && settingsLoader.item)
+            settingsLoader.item.searchQuery = text;
     }
 
     function cycleTab(delta) {
@@ -132,10 +115,8 @@ PanelWindow {
         if (root.currentTab === 0)
             return widgetsLoader.item;
         if (root.currentTab === 1)
-            return clipboardLoader.item;
-        if (root.currentTab === 2)
             return filesLoader.item;
-        if (root.currentTab === 3)
+        if (root.currentTab === 2)
             return settingsLoader.item;
         return null;
     }
@@ -147,7 +128,7 @@ PanelWindow {
         interval: 40
         repeat: true
         onTriggered: {
-            if (!root.visible || viewer.active || sharedSearch.activeFocus || root._focusAttempts >= 10) {
+            if (!root.visible || sharedSearch.activeFocus || root._focusAttempts >= 10) {
                 stop();
                 return;
             }
@@ -158,21 +139,17 @@ PanelWindow {
 
     function focusCurrentTab() {
         root._focusAttempts = 0;
-        Qt.callLater(() => { if (!viewer.active) sharedSearch.forceActiveFocus(); });
+        Qt.callLater(() => sharedSearch.forceActiveFocus());
         focusRetryTimer.restart();
     }
 
     onVisibleChanged: {
         if (!visible) {
-            viewer.reset();
             widgetsLoader.item?.dismissOptions();
         }
         GlobalStates.resetPaletteHover();
         if (visible) {
             focusCurrentTab();
-            if (root.currentTab === 1 && clipboardLoader.item && typeof clipboardLoader.item.resetToTop === "function") {
-                clipboardLoader.item.resetToTop();
-            }
         } else {
             // Clearing the field also routes "" through applySearch, which resets the
             // active tab's own searchText and the launcher state it mirrors.
@@ -182,18 +159,14 @@ PanelWindow {
     }
 
     onCurrentTabChanged: {
-        viewer.reset();
         if (settingsLoader.item) settingsLoader.item.searchQuery = "";
         sharedSearch.text = "";
         if (visible) {
             focusCurrentTab();
-            if (root.currentTab === 1 && clipboardLoader.item && typeof clipboardLoader.item.resetToTop === "function") {
-                clipboardLoader.item.resetToTop();
-            }
         }
     }
 
-    // prefix jump to clipboard or emoji tab
+    // Prefix shortcuts open standalone pickers or switch sections.
     Connections {
         target: GlobalStates
         function onLauncherSearchTextChanged() {
@@ -206,7 +179,7 @@ PanelWindow {
             if (text === clipPrefix || text === "clip ") {
                 if (widgetsLoader.item)
                     widgetsLoader.item.clearSearch();
-                GlobalStates.commandPaletteTab = 1;
+                GlobalStates.clipboardVisible = true;
             } else if (text === emojiPrefix || text === "emoji ") {
                 if (widgetsLoader.item)
                     widgetsLoader.item.clearSearch();
@@ -215,43 +188,14 @@ PanelWindow {
             } else if (text === "settings " || text === "setting " || text === "config ") {
                 if (widgetsLoader.item)
                     widgetsLoader.item.clearSearch();
-                GlobalStates.commandPaletteTab = 3;
+                GlobalStates.commandPaletteTab = 2;
             } else if (text === "audio " || text === "sound " || text === "vol ") {
                 if (widgetsLoader.item)
                     widgetsLoader.item.clearSearch();
-                GlobalStates.commandPaletteTab = 3;
+                GlobalStates.commandPaletteTab = 2;
                 if (settingsLoader.item) {
                     settingsLoader.item.selectResult(2);
                 }
-            }
-        }
-    }
-
-    Process {
-        id: openProcess
-        running: false
-    }
-
-    function openItem(itemId, items, currentContent, getFilePathFromUri, isUrl) {
-        for (var i = 0; i < items.length; i++) {
-            if (items[i].id === itemId) {
-                var item = items[i];
-                var content = currentContent || item.preview;
-
-                if (item.isFile) {
-                    var filePath = getFilePathFromUri(content);
-                    if (filePath) {
-                        openProcess.command = ["xdg-open", filePath];
-                        openProcess.running = true;
-                    }
-                } else if (item.isImage && item.binaryPath) {
-                    openProcess.command = ["xdg-open", item.binaryPath];
-                    openProcess.running = true;
-                } else if (isUrl(content)) {
-                    openProcess.command = ["xdg-open", content.trim()];
-                    openProcess.running = true;
-                }
-                break;
             }
         }
     }
@@ -264,8 +208,6 @@ PanelWindow {
 
     UI.Surface {
         id: background
-        enabled: !viewer.active
-        opacity: root.exporting ? 0 : Math.max(0, 1 - viewer.progress * 2)
         anchors.centerIn: parent
         width: Math.min(1080, parent.width - 48)
         height: Math.min(670, parent.height - 48)
@@ -282,11 +224,11 @@ PanelWindow {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: background.contentInset
-            anchors.bottomMargin: background.contentInset + (root.currentTab === 1 ? 0 : background.footerSpace)
+            anchors.bottomMargin: background.contentInset + background.footerSpace
             spacing: UI.Design.inset
 
             RowLayout {
-                visible: root.currentTab !== 3
+                visible: root.currentTab === 0 || root.currentTab === 1
                 Layout.fillWidth: true
                 spacing: 12
 
@@ -304,7 +246,7 @@ PanelWindow {
                     Layout.preferredHeight: 40
 
                     UI.Surface {
-                        parent: root.currentTab === 3 && settingsLoader.item
+                        parent: root.currentTab === 2 && settingsLoader.item
                             ? settingsLoader.item.searchHost : headerSearch
                         anchors.fill: parent
                         inset: true
@@ -420,9 +362,6 @@ PanelWindow {
                 }
             }
 
-            // Tab content. Each tab loads on first use and then stays loaded, so
-            // switching keeps its search text and scroll position without paying
-            // for all three up front (ClipboardTab alone is ~3.6k lines).
             StackLayout {
                 id: contentStack
                 Layout.fillWidth: true
@@ -440,33 +379,8 @@ PanelWindow {
                 }
 
                 Loader {
-                    id: clipboardLoader
-                    active: (root.visible && root.currentTab === 1) || clipboardLoader.status === Loader.Ready
-                    asynchronous: !root.visible
-                    sourceComponent: ClipboardTab {
-                        imageViewer: viewer
-                        sidebarBottomMargin: background.footerSpace
-                        onPinRequested: image => root.pinImage(image)
-                        leftPanelWidth: Math.max(244, Math.min(292, contentStack.width * 0.35))
-                        showSearch: false
-                        onBackspaceOnEmpty: GlobalStates.commandPaletteTab = 0
-                        onRequestOpenItem: (itemId, items, currentContent, filePathGetter, urlChecker) => {
-                            root.openItem(itemId, items, currentContent, filePathGetter, urlChecker);
-                        }
-                    }
-                    onLoaded: {
-                        if (root.currentTab === 1) {
-                            root.focusCurrentTab();
-                            if (clipboardLoader.item && typeof clipboardLoader.item.resetToTop === "function") {
-                                clipboardLoader.item.resetToTop();
-                            }
-                        }
-                    }
-                }
-
-                Loader {
                     id: filesLoader
-                    active: root.visible && root.currentTab === 2
+                    active: root.visible && root.currentTab === 1
                     sourceComponent: FilesTab {
                         searchText: sharedSearch.text
                     }
@@ -474,12 +388,12 @@ PanelWindow {
 
                 Loader {
                     id: settingsLoader
-                    active: root.currentTab === 3 || settingsLoader.status === Loader.Ready
+                    active: root.currentTab === 2 || settingsLoader.status === Loader.Ready
                     sourceComponent: SettingsTab {
                         onSearchFocusRequested: root.focusCurrentTab()
                     }
                     onLoaded: {
-                        if (root.currentTab === 3)
+                        if (root.currentTab === 2)
                             root.focusCurrentTab();
                     }
                 }
@@ -491,8 +405,7 @@ PanelWindow {
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.margins: background.contentInset
-            width: root.currentTab === 1 ? clipboardLoader.item?.leftPanelWidth ?? implicitWidth
-                : parent.width - background.contentInset * 2
+            width: parent.width - background.contentInset * 2
             spacing: 4
 
             Repeater {
@@ -504,7 +417,7 @@ PanelWindow {
                     Layout.preferredHeight: UI.Design.controlHeight - 4
                     Layout.preferredWidth: Layout.preferredHeight
                     symbol: true
-                    text: [Icons.apps, Icons.clipboard, Icons.folder, Icons.gear][index]
+                    text: [Icons.apps, Icons.folder, Icons.gear][index]
                     hint: modelData
                     selected: index === root.currentTab
                     flat: true
@@ -522,55 +435,5 @@ PanelWindow {
             Item { Layout.fillWidth: true }
             PaletteControls { visible: root.currentTab === 0 }
         }
-    }
-
-    property var pins: []
-    readonly property var selectedClip: clipboardLoader.item?.currentSelectedItem
-    readonly property bool selectedPinned: !!selectedClip && pins.some(pin =>
-        pin.clipboardId === selectedClip.id || (selectedClip.hash && pin.contentHash === selectedClip.hash))
-
-    function pinImage(image: Item) {
-        if (!selectedClip || selectedPinned || !image || image.status !== Image.Ready) return;
-        const pin = pinComponent.createObject(root, {
-            clipboardId: selectedClip.id,
-            contentHash: selectedClip.hash || ""
-        });
-        if (!pin) return;
-        const occupied = pins.filter(other => other.screen?.name === root.screen?.name).map(other => other.bounds);
-        pins = [...pins, pin];
-        pin.pin(image, root.screen, occupied);
-        GlobalStates.commandPaletteVisible = false;
-    }
-
-    function returnToClipboard(itemId: string) {
-        GlobalStates.commandPaletteTab = 1;
-        GlobalStates.commandPaletteVisible = true;
-        Qt.callLater(() => clipboardLoader.item?.restoreImage(itemId));
-    }
-
-    Component {
-        id: pinComponent
-
-        PinnedImage {
-            id: window
-            required property string clipboardId
-            required property string contentHash
-            suspended: root.pins.some(other =>
-                other !== window && other.screen?.name === window.screen?.name && other.expanded)
-            onDismissed: {
-                root.pins = root.pins.filter(other => other !== window);
-                window.destroy();
-            }
-            onReturnRequested: root.returnToClipboard(clipboardId)
-        }
-    }
-
-    ImageViewer {
-        id: viewer
-        alreadyPinned: root.selectedPinned
-        onActiveChanged: GlobalStates.resetPaletteHover()
-        anchors.fill: parent
-        onReturned: root.focusCurrentTab()
-        onPinRequested: root.pinImage(image)
     }
 }

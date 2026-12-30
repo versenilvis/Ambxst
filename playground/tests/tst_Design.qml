@@ -47,6 +47,19 @@ TestCase {
         verify(selector.active.width > 0);
     }
 
+    function test_segments_first_frame() {
+        const selector = createTemporaryObject(directEntry, test, {
+            labels: ["All", "Links", "Color", "Image"], current: 0, cell: 0
+        });
+        verify(selector !== null);
+        selector.cell = 71; // The sidebar receives its width after creation.
+        const highlight = selector.children[0];
+        compare(highlight.x, 3);
+        compare(highlight.width, 71);
+        selector.cell = 64;
+        compare(highlight.width, 64);
+    }
+
     function test_segments_filled_icons() {
         const selector = createTemporaryObject(directEntry, test, {
             current: 0, icons: [Symbols.play, Symbols.clock, Symbols.bell]

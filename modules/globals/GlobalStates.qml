@@ -288,6 +288,13 @@ Singleton {
     property bool commandPaletteVisible: false
     property int commandPaletteTab: 0
 
+    onClipboardVisibleChanged: if (clipboardVisible) {
+        commandPaletteVisible = false;
+        emojiVisible = false;
+    }
+    onCommandPaletteVisibleChanged: if (commandPaletteVisible) clipboardVisible = false
+    onEmojiVisibleChanged: if (emojiVisible) clipboardVisible = false
+
     // Notification Center state toggle
     signal toggleNotifications()
     signal toggleCalendar()

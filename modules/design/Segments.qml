@@ -23,9 +23,11 @@ Rectangle {
     readonly property Item active: current >= 0 && current < buttons.count
         ? buttons.itemAt(current) : null
     Rectangle {
-        x: (root.active?.x ?? 0) + 3
+        readonly property bool fixedCell: root.cell > 0 && root.current >= 0 && root.current < root.labels.length
+        x: 3 + (fixedCell ? root.current * root.cell : (root.active?.x ?? 0))
         y: 3
-        width: root.active?.width ?? 0
+        property real naturalWidth: root.active?.width ?? 0
+        width: fixedCell ? root.cell : naturalWidth
         height: root.height - 6
         radius: height / 2
         color: root.selection
@@ -33,8 +35,8 @@ Rectangle {
             enabled: Design.motion > 0 && !root.reduced && root.visible
             NumberAnimation { duration: Design.slideMs; easing.type: Easing.OutCubic }
         }
-        Behavior on width {
-            enabled: Design.motion > 0 && !root.reduced && root.visible
+        Behavior on naturalWidth {
+            enabled: root.cell === 0 && Design.motion > 0 && !root.reduced && root.visible
             NumberAnimation { duration: Design.slideMs; easing.type: Easing.OutCubic }
         }
     }

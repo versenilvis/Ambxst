@@ -44,13 +44,13 @@ Item {
                 break;
             case "dashboard-widgets": toggleCommandPalette(0); break;
             case "dashboard-controls": toggleDashboardTab(1); break;
-            case "dashboard-clipboard": toggleCommandPalette(1); break;
+            case "dashboard-clipboard": GlobalStates.clipboardVisible = !GlobalStates.clipboardVisible; break;
             case "dashboard-emoji": GlobalStates.emojiVisible = !GlobalStates.emojiVisible; break;
             case "dashboard-audio":
             case "audio":
             case "dashboard-settings":
             case "settings":
-                toggleCommandPalette(3);
+                toggleCommandPalette(2);
                 break;
             case "dashboard-notes": toggleDashboardTab(3); break;
             
@@ -133,7 +133,6 @@ Item {
     }
 
     function toggleCommandPalette(tabIndex) {
-        if (tabIndex === 4) tabIndex = 3;
         if (GlobalStates.commandPaletteVisible) {
             if (GlobalStates.commandPaletteTab === tabIndex) {
                 GlobalStates.commandPaletteVisible = false;
@@ -261,9 +260,9 @@ Item {
     GlobalShortcut {
         appid: root.appId
         name: "dashboard-clipboard"
-        description: "Open command palette (clipboard)"
+        description: "Open clipboard history"
 
-        onPressed: toggleCommandPalette(1)
+        onPressed: GlobalStates.clipboardVisible = !GlobalStates.clipboardVisible
     }
 
     GlobalShortcut {

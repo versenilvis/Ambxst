@@ -81,7 +81,7 @@ PanelWindow {
 
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "quickshell:desktop"
-    WlrLayershell.keyboardFocus: visible && !GlobalStates.commandPaletteVisible
+    WlrLayershell.keyboardFocus: visible && !GlobalStates.commandPaletteVisible && !GlobalStates.clipboardVisible
         && !wallpaperEditorLoader.active
         ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore

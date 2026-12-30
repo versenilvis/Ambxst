@@ -10,18 +10,14 @@ import qs.modules.components
 import qs.modules.globals
 import qs.modules.services
 import qs.config
+import "../../../design/Symbols.js" as Symbols
 import "clipboard_utils.js" as ClipboardUtils
 
 Item {
     id: root
     focus: true
 
-    // Prefix support
-    property string prefixIcon: ""
-    signal backspaceOnEmpty
-
     property int leftPanelWidth: 0
-    property int sidebarBottomMargin: 0
     required property Item imageViewer
     property bool exporting: false
     signal pinRequested(Item image)
@@ -32,12 +28,11 @@ Item {
         } else if (root.aliasMode) {
             root.cancelAliasMode();
         } else {
-            // Cerrar el dashboard
-            GlobalStates.commandPaletteVisible = false;
+            GlobalStates.clipboardVisible = false;
         }
     }
 
-    property string searchText: ""
+    property alias searchText: searchInput.text
     property string activeFilter: "All"
 
     function selectFilter(filter: string) {
@@ -46,26 +41,12 @@ Item {
         const wasAll = activeFilter === "All";
         activeFilter = filter;
         hasNavigatedFromSearch = false;
-        clearButtonConfirmState = false;
         expandedItemIndex = -1;
         pendingItemIdToSelect = "";
         if (searchText && (wasAll || filter === "All"))
             ClipboardService.search(filter === "All" ? searchText : "");
         updateFilteredItems(true);
     }
-
-    // The command palette supplies one shared search field; when it does,
-    // this tab hides its own so there is only ever one place to type.
-    property bool showSearch: true
-
-    // The palette owns the visible search field, so it forwards navigation keys
-    // here; re-emit them on the (hidden) internal input that already has all the
-    // list-navigation wiring attached.
-    function navUp() { searchInput.upPressed(); }
-    function navDown() { searchInput.downPressed(); }
-    function navLeft() { searchInput.leftPressed(); }
-    function navRight() { searchInput.rightPressed(); }
-    function navAccept() { searchInput.accepted(); }
 
     property bool showResults: searchText.length > 0
     property int selectedIndex: -1
@@ -76,8 +57,6 @@ Item {
     ListModel {
         id: itemsModel
     }
-    property bool clearButtonFocused: false
-    property bool clearButtonConfirmState: false
     property bool anyItemDragging: false
 
     // Delete mode state
@@ -313,6 +292,8 @@ Item {
     }
 
     onSearchTextChanged: {
+        GlobalStates.resetPaletteHover();
+        expandedItemIndex = -1;
         hasNavigatedFromSearch = false;
         if (activeFilter === "All")
             ClipboardService.search(searchText);
@@ -321,12 +302,6 @@ Item {
     }
 
     property bool _resetting: false
-
-    onVisibleChanged: {
-        if (visible) {
-            resetToTop();
-        }
-    }
 
     function restoreImage(itemId: string) {
         const index = allItems.findIndex(item => item.id === itemId);
@@ -348,8 +323,6 @@ Item {
         activeFilter = "All";
         searchText = "";
         hasNavigatedFromSearch = false;
-        clearButtonFocused = false;
-        clearButtonConfirmState = false;
         cancelDeleteModeFromExternal();
         expandedItemIndex = -1;
         selectedOptionIndex = 0;
@@ -383,8 +356,6 @@ Item {
     function clearSearch() {
         searchText = "";
         hasNavigatedFromSearch = false;
-        clearButtonFocused = false;
-        clearButtonConfirmState = false;
         updateFilteredItems(true);
         if (resultsList) {
             resultsList.enableScrollAnimation = false;
@@ -400,10 +371,6 @@ Item {
             });
         }
         searchInput.focusInput();
-    }
-
-    function resetClearButton() {
-        clearButtonConfirmState = false;
     }
 
     function cancelDeleteModeFromExternal() {
@@ -503,13 +470,6 @@ Item {
         newAlias = "";
         aliasButtonIndex = 0;
         aliasSelectedIndex = -1;
-        searchInput.focusInput();
-    }
-
-    function clearClipboardHistory() {
-        ClipboardService.clear();
-        clearButtonConfirmState = false;
-        clearButtonFocused = false;
         searchInput.focusInput();
     }
 
@@ -661,9 +621,7 @@ Item {
             root.selectedIndex--;
             resultsList.currentIndex = root.selectedIndex;
         } else if (root.selectedIndex === 0) {
-            root.selectedIndex = -1;
-            root.hasNavigatedFromSearch = false;
-            resultsList.currentIndex = -1;
+            resultsList.positionViewAtBeginning();
         }
     }
 
@@ -675,11 +633,13 @@ Item {
         ClipboardService.copyToClipboard(itemId);
     }
 
-    // Signal to request opening an item
-    signal requestOpenItem(string itemId, var items, string currentContent, var filePathGetter, var urlChecker)
-
     function openItem(itemId) {
-        requestOpenItem(itemId, root.allItems, root.safeCurrentContent, getFilePathFromUri, ClipboardUtils.isUrl);
+        const item = allItems.find(entry => entry.id === itemId);
+        if (!item) return;
+        const content = safeCurrentContent || item.preview;
+        const target = item.isFile ? getFilePathFromUri(content)
+            : item.isImage ? item.binaryPath : ClipboardUtils.isUrl(content) ? content.trim() : "";
+        if (target) Quickshell.execDetached(["xdg-open", target]);
     }
 
     // MouseArea global para detectar clicks en cualquier espacio vacío
@@ -691,20 +651,6 @@ Item {
         onClicked: {
             if (root.deleteMode) {
                 root.cancelDeleteMode();
-            }
-        }
-    }
-
-    Connections {
-        target: GlobalStates
-        function onCommandPaletteVisibleChanged() {
-            if (GlobalStates.commandPaletteVisible && GlobalStates.commandPaletteTab === 1) {
-                root.resetToTop();
-            }
-        }
-        function onCommandPaletteTabChanged() {
-            if (GlobalStates.commandPaletteVisible && GlobalStates.commandPaletteTab === 1) {
-                root.resetToTop();
             }
         }
     }
@@ -762,34 +708,31 @@ Item {
         // Columna izquierda: Search + Lista
         Item {
             Layout.preferredWidth: root.leftPanelWidth
-            Layout.bottomMargin: root.sidebarBottomMargin
             Layout.fillHeight: true
 
-            // Barra de búsqueda con botón de limpiar
-            Row {
+            UI.Surface {
                 id: searchRow
                 width: parent.width
-                height: root.showSearch ? 48 : 0
-                visible: root.showSearch
-                anchors.top: parent.top
-                spacing: 8
+                height: 40
+                inset: true
+                radius: UI.Design.rowRadius
 
+                UI.Glyph {
+                    text: Symbols.search
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: 18
+                    color: UI.Design.secondary
+                }
                 SearchInput {
                     id: searchInput
-                    width: parent.width - clearButton.width - parent.spacing
-                    height: parent.height
-                    text: root.searchText
-                    placeholderText: "Search in clipboard..."
-                    prefixIcon: root.prefixIcon
-
-                    onSearchTextChanged: text => {
-                        root.expandedItemIndex = -1;
-                        root.searchText = text;
-                    }
-
-                    onBackspaceOnEmpty: {
-                        root.backspaceOnEmpty();
-                    }
+                    anchors.fill: parent
+                    anchors.leftMargin: 26
+                    backgroundOpacity: 0
+                    enableBorder: false
+                    clearOnEscape: false
+                    placeholderText: "Search clipboard"
 
                     onAccepted: {
                         if (root.deleteMode) {
@@ -801,7 +744,7 @@ Item {
                                 // Build options array dynamically
                                 let options = [function () {
                                         root.copyToClipboard(item.id);
-                                        GlobalStates.commandPaletteVisible = false;
+                                        GlobalStates.clipboardVisible = false;
                                     }];
 
                                 // Add Open if applicable
@@ -832,7 +775,7 @@ Item {
                                 let selectedItem = root.allItems[root.selectedIndex];
                                 if (selectedItem && !root.deleteMode) {
                                     root.copyToClipboard(selectedItem.id);
-                                    GlobalStates.commandPaletteVisible = false;
+                                    GlobalStates.clipboardVisible = false;
                                 }
                             }
                         }
@@ -900,11 +843,12 @@ Item {
                             root.selectedOptionIndex = 0;
                             root.keyboardNavigation = false;
                         } else if (!root.deleteMode) {
-                            GlobalStates.commandPaletteVisible = false;
+                            GlobalStates.clipboardVisible = false;
                         }
                     }
 
                     onDownPressed: {
+                        GlobalStates.resetPaletteHover();
                         if (root.expandedItemIndex >= 0) {
                             // Navigate options when menu is expanded - get dynamic count
                             let item = root.allItems[root.expandedItemIndex];
@@ -924,6 +868,7 @@ Item {
                     }
 
                     onUpPressed: {
+                        GlobalStates.resetPaletteHover();
                         if (root.expandedItemIndex >= 0) {
                             // Navigate options when menu is expanded
                             if (root.selectedOptionIndex > 0) {
@@ -936,128 +881,16 @@ Item {
                         }
                     }
                 }
-
-                // Botón de limpiar historial
-                StyledRect {
-                    id: clearButton
-                    width: root.clearButtonConfirmState ? 120 : 48
-                    height: 48
-                    radius: searchInput.radius
-                    variant: {
-                        if (root.clearButtonConfirmState) {
-                            return "error";
-                        } else if (root.clearButtonFocused || clearButtonMouseArea.containsMouse) {
-                            return "focus";
-                        } else {
-                            return "pane";
-                        }
-                    }
-                    focus: root.clearButtonFocused
-                    activeFocusOnTab: true
-
-                    Behavior on width {
-                        enabled: Config.animDuration > 0
-                        NumberAnimation {
-                            duration: Config.animDuration
-                            easing.type: Easing.OutQuart
-                        }
-                    }
-
-                    onActiveFocusChanged: {
-                        if (activeFocus) {
-                            root.clearButtonFocused = true;
-                        } else {
-                            root.clearButtonFocused = false;
-                            root.resetClearButton();
-                        }
-                    }
-
-                    MouseArea {
-                        id: clearButtonMouseArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-
-                        onClicked: {
-                            if (root.clearButtonConfirmState) {
-                                root.clearClipboardHistory();
-                            } else {
-                                root.clearButtonConfirmState = true;
-                            }
-                        }
-                    }
-
-                    Row {
-                        id: clearButtonContent
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 8
-
-                        Text {
-                            width: 32
-                            height: parent.height
-                            text: root.clearButtonConfirmState ? Icons.alert : Icons.trash
-                            textFormat: Text.RichText
-                            font.family: Icons.font
-                            font.pixelSize: 20
-                            color: root.clearButtonConfirmState ? clearButton.item : Styling.srItem("overprimary")
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
-                        Text {
-                            width: parent.width - 32 - parent.spacing
-                            height: parent.height
-                            text: "Clear all?"
-                            font.family: Config.theme.font
-                            font.weight: Font.Bold
-                            font.pixelSize: Config.theme.fontSize
-                            color: clearButton.item
-                            opacity: root.clearButtonConfirmState ? 1.0 : 0.0
-                            visible: opacity > 0
-                            verticalAlignment: Text.AlignVCenter
-
-                            Behavior on opacity {
-                                enabled: Config.animDuration > 0
-                                NumberAnimation {
-                                    duration: Config.animDuration / 2
-                                    easing.type: Easing.OutQuart
-                                }
-                            }
-                        }
-                    }
-
-                    Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                            if (root.clearButtonConfirmState) {
-                                root.clearClipboardHistory();
-                            } else {
-                                root.clearButtonConfirmState = true;
-                            }
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Escape) {
-                            root.resetClearButton();
-                            root.clearButtonFocused = false;
-                            searchInput.focusInput();
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Tab && (event.modifiers & Qt.ShiftModifier)) {
-                            root.resetClearButton();
-                            root.clearButtonFocused = false;
-                            searchInput.focusInput();
-                            event.accepted = true;
-                        }
-                    }
-                }
             }
 
             UI.Segments {
                 id: filters
                 anchors.top: searchRow.bottom
-                anchors.topMargin: root.showSearch ? UI.Design.gap : 0
+                anchors.topMargin: UI.Design.gap
                 width: parent.width
                 height: UI.Design.controlHeight
                 color: UI.Design.raised
-                cell: Math.floor((width - 6) / labels.length)
+                cell: Math.max(1, Math.floor((width - 6) / labels.length))
                 selection: Qt.alpha(UI.Design.accent, 0.2)
                 selectedInk: UI.Design.accent
                 buttonFocus: Qt.NoFocus
@@ -1343,7 +1176,7 @@ Item {
 
                                     if (!root.deleteMode && !isExpanded) {
                                         root.copyToClipboard(modelData.id);
-                                        GlobalStates.commandPaletteVisible = false;
+                                        GlobalStates.clipboardVisible = false;
                                     }
                                 } else if (mouse.button === Qt.RightButton) {
                                     if (root.deleteMode) {
@@ -1792,7 +1625,7 @@ Item {
                                 onTriggered: {
                                     if (!mouseArea.isDragging) {
                                         root.copyToClipboard(modelData.id);
-                                        GlobalStates.commandPaletteVisible = false;
+                                        GlobalStates.clipboardVisible = false;
                                         mouseArea.longPressTriggered = true;
                                     }
                                 }
@@ -1862,7 +1695,7 @@ Item {
                                                     textColor: Styling.srItem("primary"),
                                                     action: function () {
                                                         root.copyToClipboard(optionsLoader.clipItem.id);
-                                                        GlobalStates.commandPaletteVisible = false;
+                                                        GlobalStates.clipboardVisible = false;
                                                     }
                                                 }
                                             ];
@@ -2724,7 +2557,7 @@ Item {
                         Drag.onDragFinished: action => {
                             GlobalStates.resetPaletteHover();
                             if (action !== Qt.IgnoreAction)
-                                GlobalStates.commandPaletteVisible = false;
+                                GlobalStates.clipboardVisible = false;
                             root.exporting = false;
                         }
                     }
