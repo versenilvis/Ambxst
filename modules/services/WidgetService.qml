@@ -76,37 +76,111 @@ Singleton {
         _historyVersion++;
     }
 
-    function undo() {
-        if (_undoStack.length === 0) return false;
-        _redoStack.push(_cloneState());
-        const prev = _undoStack.pop();
-        _historyVersion++;
-        widgetPositions = prev.widgetPositions || {};
-        photoWidgets = prev.photoWidgets || [];
-        savePositions();
-        savePhotoWidgets();
-        positionsReady();
-        photoWidgetsRestored();
-        if (prev.iconPositions) {
-            DesktopService.restorePositionsSnapshot(prev.iconPositions);
+    property var pendingTrash: null
+    property bool undoAfterTrash: false
+    readonly property bool trashBusy: pendingTrash !== null
+
+    function trashIcons(paths) {
+        if (trashBusy || !paths.length) return;
+        const positions = {};
+        const entries = [];
+        const available = new Set(DesktopService.rawItems.map(item => item.path));
+        for (const path of paths) {
+            if (!available.has(path)) continue;
+            positions[path] = DesktopService.iconPositions[path];
+            entries.push({path});
         }
-        return true;
+        if (entries.length) runTrash({entries, positions}, false, true);
     }
 
-    function redo() {
-        if (_redoStack.length === 0) return false;
-        _undoStack.push(_cloneState());
-        const next = _redoStack.pop();
+    function runTrash(action, restore, initial) {
+        pendingTrash = {action, restore, initial};
+        trashProcess.running = true;
+    }
+
+    Process {
+        id: trashProcess
+        command: ["python3", Quickshell.shellDir + "/scripts/desktop_trash.py"]
+        stdinEnabled: true
+        onStarted: write(JSON.stringify({
+            entries: root.pendingTrash.action.entries,
+            restore: root.pendingTrash.restore
+        }) + "\n")
+        stdout: StdioCollector { id: trashOutput }
+        onExited: code => {
+            let result;
+            try {
+                result = JSON.parse(trashOutput.text);
+            } catch (error) {
+                console.warn("Desktop Trash helper failed", code, error);
+                result = {moved: [], errors: ["Could not complete the operation. Check Trash."]};
+            }
+            root.finishTrash(result);
+        }
+    }
+
+    function finishTrash(result) {
+        const {action, restore, initial} = pendingTrash;
+        pendingTrash = null;
+        const queued = undoAfterTrash;
+        undoAfterTrash = false;
+        const moved = result.moved;
+        if (moved.length) {
+            if (initial) {
+                _redoStack = [];
+            } else {
+                const from = restore ? _undoStack : _redoStack;
+                const index = from.indexOf(action);
+                if (index >= 0) from.splice(index, 1);
+            }
+            const to = restore ? _redoStack : _undoStack;
+            to.push({entries: moved, positions: action.positions});
+            if (to.length > 50) to.shift();
+            _historyVersion++;
+
+            const positions = DesktopService.getPositionsSnapshot();
+            for (const item of moved) {
+                if (restore) positions[item.path] = action.positions[item.path];
+                else delete positions[item.path];
+            }
+            DesktopService.restorePositionsSnapshot(positions);
+            // The daemon sends a fresh listing after the filesystem change.
+            // Requesting its cached listing here can discard just-restored positions.
+            if (queued) Qt.callLater(undo);
+        }
+        if (result.errors.length) {
+            Quickshell.execDetached(["notify-send", "-a", "Desktop",
+                restore ? "Could not restore all items" : "Could not move all items to Trash",
+                result.errors[0]]);
+        }
+    }
+
+    function undo() {
+        if (pendingTrash?.initial) {
+            undoAfterTrash = true;
+            return true;
+        }
+        return stepHistory(_undoStack, _redoStack, true);
+    }
+    function redo() { return stepHistory(_redoStack, _undoStack, false); }
+
+    function stepHistory(from, to, restore) {
+        if (trashBusy || isInteracting || !from.length) return false;
+        const state = from[from.length - 1];
+        if (state.entries) {
+            runTrash(state, restore, false);
+            return true;
+        }
+        to.push(_cloneState());
+        from.pop();
         _historyVersion++;
-        widgetPositions = next.widgetPositions || {};
-        photoWidgets = next.photoWidgets || [];
+        widgetPositions = state.widgetPositions || {};
+        photoWidgets = state.photoWidgets || [];
         savePositions();
         savePhotoWidgets();
         positionsReady();
         photoWidgetsRestored();
-        if (next.iconPositions) {
-            DesktopService.restorePositionsSnapshot(next.iconPositions);
-        }
+        DesktopService.restorePositionsSnapshot(state.iconPositions);
         return true;
     }
 

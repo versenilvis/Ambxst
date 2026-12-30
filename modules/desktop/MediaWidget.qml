@@ -51,6 +51,7 @@ BaseWidget {
     property string lastAlbum: ""
     property string lastArtUrl: ""
     property string lastSourceArtUrl: ""
+    property string savedBrowserCover: ""
     property string lastPlayerName: ""
     property real lastPosition: 0
     property real lastLength: 0
@@ -58,8 +59,12 @@ BaseWidget {
     readonly property string displayTitle: (player && player.trackTitle) ? player.trackTitle : (lastTitle || "Nothing Playing")
     readonly property string displayArtist: player ? player.trackArtist || displayPlayerName
         : lastArtist || (lastTitle ? displayPlayerName : "No media active")
-    readonly property string browserCover: BrowserArtwork.forPlayer(player)
-    readonly property string displayArtUrl: (player && player.trackArtUrl) ? player.trackArtUrl : lastArtUrl
+    readonly property string browserCover: player?.trackTitle
+        ? BrowserArtwork.forPlayer(player)
+        : BrowserArtwork.forTrack(lastPlayerName, lastTitle, lastArtist)
+    readonly property string displayArtUrl: savedBrowserCover ? lastArtUrl
+        : (player?.trackTitle && player.trackArtUrl) ? player.trackArtUrl : lastArtUrl
+    onBrowserCoverChanged: Qt.callLater(snapshotCurrentMedia)
     readonly property string displayPlayerName: (player && player.identity) ? player.identity : (lastPlayerName || "Media")
     readonly property real displayLength: player ? Math.max(0, player.length || 0) : lastLength
     readonly property real displayPosition: player ? player.position || 0 : lastPosition
@@ -84,48 +89,45 @@ BaseWidget {
     }
 
     function cacheArtwork(url) {
-        if (!url || url.length === 0) return;
-        const localPath = url.startsWith("file://") ? decodeURIComponent(url.slice(7)) : (url.startsWith("/") ? url : "");
-        if (localPath.length > 0) {
-            artCacheProc.command = [
-                "sh", "-c",
-                "mkdir -p \"$(dirname '" + cachedArtPath + "')\" && cp -f '" + localPath.replace(/'/g, "'\\''") + "' '" + cachedArtPath + "'"
-            ];
-            artCacheProc.running = true;
+        if (!url || artCacheProc.running) return;
+        artCacheProc.sourceUrl = url;
+        if (url.startsWith("file://") || url.startsWith("/")) {
+            const path = url.startsWith("file://") ? decodeURIComponent(url.slice(7)) : url;
+            artCacheProc.command = ["cp", "-f", "--", path, cachedArtPath];
         } else if (url.startsWith("http://") || url.startsWith("https://")) {
-            artCacheProc.command = [
-                "sh", "-c",
-                "mkdir -p \"$(dirname '" + cachedArtPath + "')\" && curl -fsSL --max-time 5 -o '" + cachedArtPath + "' '" + url.replace(/'/g, "'\\''") + "'"
-            ];
-            artCacheProc.running = true;
+            artCacheProc.command = ["curl", "-fsSL", "--max-time", "5", "-o", cachedArtPath, "--", url];
+        } else {
+            return;
         }
+        artCacheProc.running = true;
     }
 
     function snapshotCurrentMedia() {
-        if (!player || !player.trackTitle) return;
-        const sameTrack = (lastTitle === (player.trackTitle || ""));
-        lastTitle = player.trackTitle || "";
-        lastArtist = player.trackArtist || "";
-        lastAlbum = player.trackAlbum || "";
-        lastPlayerName = player.identity || "";
-
-        const incomingArt = player.trackArtUrl || "";
-        if (incomingArt.length > 0) {
-            if (incomingArt !== lastSourceArtUrl || lastArtUrl.length === 0) {
-                lastSourceArtUrl = incomingArt;
-                if (!lastArtUrl) lastArtUrl = incomingArt;
-                cacheArtwork(incomingArt);
+        const live = !!player?.trackTitle;
+        if (live) {
+            if (lastTitle !== player.trackTitle || lastArtist !== (player.trackArtist || "")
+                    || lastPlayerName !== (player.identity || "")) {
+                lastSourceArtUrl = "";
+                lastArtUrl = "";
+                savedBrowserCover = "";
             }
-        } else if (!sameTrack) {
-            lastSourceArtUrl = "";
-            lastArtUrl = "";
+            lastTitle = player.trackTitle;
+            lastArtist = player.trackArtist || "";
+            lastAlbum = player.trackAlbum || "";
+            lastPlayerName = player.identity || "";
+            if (player.length > 0) {
+                lastLength = player.length;
+                lastPosition = player.position || 0;
+            }
         }
 
-        if (player.length > 0) {
-            lastLength = player.length;
-            lastPosition = player.position || 0;
+        // Artwork can arrive after the MPRIS metadata or outlive the browser tab.
+        const incoming = browserCover || (!savedBrowserCover && live ? player.trackArtUrl : "");
+        if (incoming && incoming !== lastSourceArtUrl && incoming !== savedBrowserCover) {
+            lastSourceArtUrl = incoming;
+            cacheArtwork(incoming);
         }
-        saveLastMedia();
+        if (live) saveLastMedia();
     }
 
     function saveLastMedia() {
@@ -134,6 +136,7 @@ BaseWidget {
             artist: lastArtist,
             album: lastAlbum,
             artUrl: lastArtUrl,
+            browserCover: savedBrowserCover,
             playerName: lastPlayerName,
             position: lastPosition,
             length: lastLength
@@ -145,6 +148,7 @@ BaseWidget {
         id: cacheFile
         path: root.cachePath
         onLoaded: {
+            if (root.player?.trackTitle) return;
             const raw = text();
             if (raw.trim().length > 0) {
                 try {
@@ -153,6 +157,7 @@ BaseWidget {
                     if (obj.artist) root.lastArtist = obj.artist;
                     if (obj.album) root.lastAlbum = obj.album;
                     if (obj.artUrl) root.lastArtUrl = obj.artUrl;
+                    root.savedBrowserCover = obj.browserCover || "";
                     if (obj.playerName) root.lastPlayerName = obj.playerName;
                     if (typeof obj.position === "number") root.lastPosition = obj.position;
                     if (typeof obj.length === "number") root.lastLength = obj.length;
@@ -163,11 +168,14 @@ BaseWidget {
 
     Process {
         id: artCacheProc
+        property string sourceUrl: ""
         running: false
         command: []
         onExited: exitCode => {
-            if (exitCode === 0) {
-                // reset briefly so Image reloads updated cached file
+            if (sourceUrl !== root.lastSourceArtUrl) {
+                root.cacheArtwork(root.lastSourceArtUrl);
+            } else if (exitCode === 0) {
+                root.savedBrowserCover = sourceUrl === root.browserCover ? sourceUrl : "";
                 root.lastArtUrl = "";
                 root.lastArtUrl = "file://" + root.cachedArtPath;
                 root.saveLastMedia();

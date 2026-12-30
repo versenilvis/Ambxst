@@ -465,13 +465,6 @@ Singleton {
         executeCommand("/home/verse/Ambxst/scripts/open-file.sh '" + filePath.replace(/'/g, "'\\''") + "'");
     }
 
-    function trashFile(filePath) {
-        DaemonClient.sendCommand({
-            type: "trash_file",
-            path: filePath
-        });
-    }
-
     function hasItemNamed(name) {
         let lower = name.toLowerCase();
         for (let i = 0; i < items.count; i++) {

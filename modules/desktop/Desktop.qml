@@ -16,7 +16,6 @@ PanelWindow {
 
     property int barSize: 44
     property string barPosition: ["top", "bottom", "left", "right"].includes(Config.bar.position) ? Config.bar.position : "top"
-    property string selectedPath: ""
     property var selectedPaths: []
     property bool isGroupDraggingIcons: false
     property point iconGroupOffset: Qt.point(0, 0)
@@ -38,9 +37,21 @@ PanelWindow {
             w => w.workspace.id === activeWorkspaceId && !w.floating);
     }
 
-    onIsWorkspaceEmptyOrFloatingChanged: {
-        if (!isWorkspaceEmptyOrFloating) {
-            desktop.selectedPath = "";
+    onVisibleChanged: if (!visible) selectedPaths = []
+    onActiveWorkspaceIdChanged: selectedPaths = []
+
+    function trashSelection(paths) {
+        if (WidgetService.trashBusy || !paths.length) return;
+        WidgetService.trashIcons(paths);
+        selectedPaths = [];
+    }
+
+    Connections {
+        target: DesktopService
+        function onRawItemsChanged() {
+            if (!desktop.selectedPaths.length) return;
+            const available = new Set(DesktopService.rawItems.map(item => item.path));
+            desktop.selectedPaths = desktop.selectedPaths.filter(path => available.has(path));
         }
     }
 
@@ -71,7 +82,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "quickshell:desktop"
     WlrLayershell.keyboardFocus: visible && !GlobalStates.commandPaletteVisible
-        && (WidgetService.isInteracting || calendarWidget.wantsKeyboard)
+        && !wallpaperEditorLoader.active
         ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
@@ -89,24 +100,30 @@ PanelWindow {
         focus: desktop.visible
 
         Keys.onPressed: event => {
-            if ((event.modifiers & Qt.ControlModifier) && !(event.modifiers & Qt.AltModifier)) {
-                if (event.key === Qt.Key_Z) {
-                    if (event.modifiers & Qt.ShiftModifier) {
-                        WidgetService.redo();
-                    } else {
-                        WidgetService.undo();
-                    }
-                    event.accepted = true;
-                } else if (event.key === Qt.Key_Y) {
-                    WidgetService.redo();
-                    event.accepted = true;
-                }
-            } else if (event.key === Qt.Key_Escape) {
+            if (!activeFocus || WidgetService.isInteracting || backgroundMouseArea.isSelecting)
+                return;
+            const mods = event.modifiers & ~Qt.KeypadModifier;
+            if (mods === Qt.ControlModifier && event.key === Qt.Key_A) {
                 WidgetService.clearSelection();
-                desktop.selectedPath = "";
+                desktop.selectedPaths = DesktopService.rawItems.map(item => item.path);
+            } else if (mods === Qt.ControlModifier && event.key === Qt.Key_Z) {
+                WidgetService.undo();
+            } else if ((mods === (Qt.ControlModifier | Qt.ShiftModifier) && event.key === Qt.Key_Z)
+                       || (mods === Qt.ControlModifier && event.key === Qt.Key_Y)) {
+                WidgetService.redo();
+            } else if (!mods && event.key === Qt.Key_Delete && desktop.selectedPaths.length) {
+                if (!event.isAutoRepeat) desktop.trashSelection(desktop.selectedPaths);
+            } else if (!mods && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                       && desktop.selectedPaths.length === 1) {
+                const item = DesktopService.rawItems.find(i => i.path === desktop.selectedPaths[0]);
+                if (item && !event.isAutoRepeat) desktop.safeOpenFile(item.path, item.is_desktop_file);
+            } else if (!mods && event.key === Qt.Key_Escape) {
+                WidgetService.clearSelection();
                 desktop.selectedPaths = [];
-                event.accepted = true;
+            } else {
+                return;
             }
+            event.accepted = true;
         }
 
         opacity: desktop.isWorkspaceEmptyOrFloating ? 1 : 0
@@ -188,13 +205,12 @@ PanelWindow {
             property var baseIconSelection: []
 
             onPressed: mouse => {
-                if (calendarWidget.wantsKeyboard) iconContainer.forceActiveFocus();
+                iconContainer.forceActiveFocus();
                 if (mouse.button === Qt.LeftButton) {
-                    desktop.selectedPath = "";
                     selectStart = Qt.point(mouse.x, mouse.y);
                     selectCurrent = Qt.point(mouse.x, mouse.y);
                     isSelecting = false;
-                    const additive = (mouse.modifiers & Qt.ShiftModifier) !== 0;
+                    const additive = (mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0;
                     if (!additive) {
                         WidgetService.clearSelection();
                         desktop.selectedPaths = [];
@@ -202,7 +218,6 @@ PanelWindow {
                     baseSelection = WidgetService.selectedWidgetIds.slice();
                     baseIconSelection = desktop.selectedPaths.slice();
                 } else if (mouse.button === Qt.RightButton) {
-                    desktop.selectedPath = "";
                     desktop.selectedPaths = [];
                     WidgetService.clearSelection();
                     desktop.openDesktopMenu();
@@ -221,17 +236,16 @@ PanelWindow {
                 const ry = Math.min(selectStart.y, selectCurrent.y);
                 const rw = Math.abs(selectCurrent.x - selectStart.x);
                 const rh = Math.abs(selectCurrent.y - selectStart.y);
-                const additive = (mouse.modifiers & Qt.ShiftModifier) !== 0;
+                const additive = (mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0;
                 WidgetService.selectWidgetsInRect(rx, ry, rw, rh, additive, baseSelection);
 
                 let nextIcons = additive ? baseIconSelection.slice() : [];
                 for (let i = 0; i < DesktopService.items.count; i++) {
                     const entry = DesktopService.items.get(i);
-                    const ix = entry.posX >= 0 ? entry.posX : (entry.col * iconContainer.cellWidth);
-                    const iy = entry.posY >= 0 ? entry.posY : (entry.row * iconContainer.cellHeight);
-                    const iw = iconContainer.cellWidth;
-                    const ih = iconContainer.cellHeight;
-                    const hits = ix < (rx + rw) && (ix + iw) > rx && iy < (ry + rh) && (iy + ih) > ry;
+                    const icon = icons.itemAt(i);
+                    if (!icon) continue;
+                    const hits = icon.x < rx + rw && icon.x + icon.width > rx
+                        && icon.y < ry + rh && icon.y + icon.height > ry;
                     if (hits && nextIcons.indexOf(entry.path) === -1) {
                         nextIcons.push(entry.path);
                     }
@@ -239,6 +253,7 @@ PanelWindow {
                 desktop.selectedPaths = nextIcons;
             }
 
+            onCanceled: isSelecting = false
             onReleased: {
                 isSelecting = false;
                 baseSelection = [];
@@ -261,6 +276,7 @@ PanelWindow {
         }
 
         Repeater {
+            id: icons
             model: DesktopService.items
 
             delegate: Item {
@@ -327,7 +343,7 @@ PanelWindow {
                     itemType: iconDelegate.type
                     itemIcon: iconDelegate.icon
                     isDesktopFile: iconDelegate.isDesktopFile
-                    isSelected: desktop.selectedPath === iconDelegate.path || iconDelegate.isMultiSelected
+                    isSelected: iconDelegate.isMultiSelected
                     isHovered: dragArea.containsMouse
                 }
 
@@ -338,10 +354,13 @@ PanelWindow {
                     hoverEnabled: true
 
                     property bool draggingActive: false
+                    property bool moved: false
                     property bool groupMode: false
                     property point startMouse: Qt.point(0, 0)
 
                     onPressed: mouse => {
+                        iconContainer.forceActiveFocus();
+                        moved = false;
                         if (mouse.button !== Qt.LeftButton) return;
                         WidgetService.isInteracting = true;
                         startMouse = mapToItem(iconContainer, mouse.x, mouse.y);
@@ -415,31 +434,42 @@ PanelWindow {
                     }
 
                     onClicked: mouse => {
-                        if (draggingActive) return;
-                        if (mouse.button === Qt.LeftButton) {
-                            if (desktop.selectedPath === iconDelegate.path) {
-                                desktop.safeOpenFile(iconDelegate.path, iconDelegate.isDesktopFile);
-                            } else {
-                                desktop.selectedPath = iconDelegate.path;
-                                desktop.selectedPaths = [];
-                                WidgetService.clearSelection();
-                            }
-                        } else if (mouse.button === Qt.RightButton) {
-                            desktop.selectedPath = iconDelegate.path;
-                            desktop.selectedPaths = [];
-                            desktop.openItemMenu(iconDelegate.path, iconDelegate.name, iconDelegate.isDesktopFile);
+                        if (moved) return;
+                        const path = iconDelegate.path;
+                        const selected = desktop.selectedPaths;
+                        WidgetService.clearSelection();
+                        if (mouse.button === Qt.RightButton) {
+                            if (!iconDelegate.isMultiSelected) desktop.selectedPaths = [path];
+                            desktop.openItemMenu(path, iconDelegate.name, iconDelegate.isDesktopFile);
+                        } else if (mouse.modifiers & Qt.ControlModifier) {
+                            desktop.selectedPaths = iconDelegate.isMultiSelected
+                                ? selected.filter(p => p !== path) : selected.concat(path);
+                        } else if (mouse.modifiers & Qt.ShiftModifier) {
+                            if (!iconDelegate.isMultiSelected) desktop.selectedPaths = selected.concat(path);
+                        } else {
+                            desktop.selectedPaths = [path];
                         }
                     }
 
                     onDoubleClicked: mouse => {
-                        if (mouse.button === Qt.LeftButton) {
+                        if (mouse.button === Qt.LeftButton && !mouse.modifiers)
                             desktop.safeOpenFile(iconDelegate.path, iconDelegate.isDesktopFile);
-                        }
+                        else
+                            mouse.accepted = false;
+                    }
+
+                    onCanceled: {
+                        WidgetService.isInteracting = false;
+                        desktop.isGroupDraggingIcons = false;
+                        desktop.iconGroupOffset = Qt.point(0, 0);
+                        iconDelegate.dragOffsetX = iconDelegate.dragOffsetY = 0;
+                        draggingActive = groupMode = false;
                     }
 
                     onReleased: {
                         WidgetService.isInteracting = false;
                         if (draggingActive) {
+                            moved = true;
                             draggingActive = false;
                             if (groupMode && desktop.isGroupDraggingIcons) {
                                 const dx = desktop.iconGroupOffset.x;
@@ -448,7 +478,7 @@ PanelWindow {
                                 desktop.iconGroupOffset = Qt.point(0, 0);
                                 DesktopService.moveGroupFreePositions(desktop.selectedPaths, dx, dy, iconContainer.cellWidth, iconContainer.cellHeight);
                             } else {
-                                desktop.selectedPaths = [];
+                                desktop.selectedPaths = [iconDelegate.path];
                                 const newX = iconDelegate.targetX + iconDelegate.dragOffsetX;
                                 const newY = iconDelegate.targetY + iconDelegate.dragOffsetY;
                                 iconDelegate.dragOffsetX = 0;
@@ -492,6 +522,7 @@ PanelWindow {
     }
 
     function openItemMenu(path, name, isDesktopFile) {
+        const paths = selectedPaths.slice();
         Visibilities.contextMenu.openCustomMenu([
             {
                 text: "Open",
@@ -514,13 +545,13 @@ PanelWindow {
                 text: ""
             },
             {
-                text: "Move to Trash",
+                text: paths.length > 1 ? "Move " + paths.length + " to Trash" : "Move to Trash",
                 icon: Icons.trash,
                 textColor: Colors.overError,
                 highlightColor: Colors.error,
                 isSeparator: false,
                 onTriggered: function() {
-                    DesktopService.trashFile(path);
+                    desktop.trashSelection(paths);
                 }
             }
         ], 180, 32, "desktop");

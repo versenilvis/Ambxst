@@ -33,10 +33,14 @@ Singleton {
     }
 
     function forPlayer(player: var): string {
-        if (!player?.trackTitle || !/chromium|chrome|ardia|brave|helium|microsoftedge/i.test(player.dbusName || ""))
+        return forTrack(player?.dbusName || "", player?.trackTitle || "", player?.trackArtist || "");
+    }
+
+    function forTrack(browser: string, track: string, performer: string): string {
+        if (!track || !/chromium|chrome|ardia|brave|helium|microsoftedge/i.test(browser))
             return "";
-        const title = normalize(player.trackTitle);
-        const artist = normalize(player.trackArtist || "");
+        const title = normalize(track);
+        const artist = normalize(performer);
         for (const item of covers) {
             if (!/^ambxst-cover-[0-9a-f]{32}\.jpg$/.test(item?.file) || !Array.isArray(item.titles))
                 continue;

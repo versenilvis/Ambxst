@@ -25,7 +25,10 @@ Item {
     readonly property var detectedInfo: MediaDetector.detectMedia(player, HyprlandData.windowList)
     readonly property bool hasValidPlayer: player !== null && detectedInfo.title !== "Unknown Track" && detectedInfo.title !== "Unknown" && detectedInfo.title !== ""
 
+    readonly property string browserCover: BrowserArtwork.forPlayer(player)
+    property string failedCover: ""
     readonly property string mediaArtUrl: {
+        if (browserCover && browserCover !== failedCover) return browserCover;
         let domain = detectedInfo.domain;
         if (domain === "x.com") {
             let clipThumb = getClipboardTweetThumbnail(player);
@@ -148,6 +151,10 @@ Item {
                     id: collapsedArtwork
                     anchors.fill: parent
                     source: notchMediaView.mediaArtUrl
+                    onStatusChanged: {
+                        if (status === Image.Error && source.toString() === notchMediaView.browserCover)
+                            notchMediaView.failedCover = notchMediaView.browserCover;
+                    }
                     sourceSize: Qt.size(64, 64)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
