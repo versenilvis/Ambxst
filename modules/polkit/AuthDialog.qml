@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../design" as UI
+import "../notch" as Notch
 import "../design/Symbols.js" as Symbols
 
 UI.Surface {
@@ -10,6 +11,9 @@ UI.Surface {
 
     required property QtObject flow
     readonly property bool waiting: !!flow && flow.isResponseRequired && !flow.isCompleted
+    // The prompt changes presentation only. Polkit owns the authentication result.
+    readonly property bool fingerPrompt: /^(Place|Swipe|Remove) your .*?(finger|thumb)/i.test(flow?.supplementaryMessage ?? "")
+    readonly property bool scanning: fingerPrompt && !waiting && !flow?.isCompleted
     readonly property var identity: flow?.selectedIdentity
     readonly property int margin: UI.Design.inset + UI.Design.gap
     property bool expanded: false
@@ -90,7 +94,23 @@ UI.Surface {
             }
         }
 
+        Loader {
+            active: root.scanning
+            visible: active
+            Layout.preferredWidth: 60
+            Layout.preferredHeight: 60
+            Layout.alignment: Qt.AlignHCenter
+            sourceComponent: Item {
+                Notch.FaceScan {
+                    anchors.centerIn: parent
+                    fingerprint: true
+                    motion: UI.Design.motion
+                    phase: Notch.FaceScan.Scanning
+                }
+            }
+        }
         UI.Glyph {
+            visible: !root.scanning
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: -UI.Design.gap
             size: 44
@@ -153,8 +173,8 @@ UI.Surface {
 
         UI.UiLabel {
             Layout.fillWidth: true
-            visible: text.length > 0
-            text: root.flow?.supplementaryMessage || (root.flow?.failed ? "Authentication failed. Try again." : "")
+            visible: text.length > 0 && !(root.fingerPrompt && root.waiting)
+            text: root.scanning ? "Touch the sensor with a saved finger." : root.flow?.supplementaryMessage || (root.flow?.failed ? "Authentication failed. Try again." : "")
             wrapMode: Text.Wrap
             elide: Text.ElideNone
             color: root.flow?.supplementaryIsError || root.flow?.failed ? "#ffaea8" : UI.Design.secondary
@@ -167,6 +187,7 @@ UI.Surface {
             implicitHeight: 44
             leftPadding: 14
             rightPadding: 14
+            visible: !root.scanning
             enabled: root.waiting
             focus: true
             placeholderText: root.waiting ? root.flow.inputPrompt.trim() || "Password" : "Authenticating…"
@@ -194,6 +215,7 @@ UI.Surface {
             UI.Pill {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
+                focus: root.scanning
                 text: "Cancel"
                 onClicked: root.cancel()
             }

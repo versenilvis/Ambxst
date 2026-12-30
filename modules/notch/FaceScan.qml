@@ -7,6 +7,7 @@ Canvas {
     id: root
 
     enum Phase { Scanning, Success, Failure }
+    property bool fingerprint: false
     required property int phase
     required property int motion
     // Supersample thin strokes before the scene graph scales them to the notch.
@@ -19,12 +20,15 @@ Canvas {
     readonly property bool scanning: phase === FaceScan.Scanning
     readonly property bool failed: phase === FaceScan.Failure
     Accessible.role: Accessible.Indicator
-    Accessible.name: scanning ? "Scanning face" : failed ? "Face not recognized" : "Face recognized"
+    Accessible.name: fingerprint
+        ? (scanning ? "Scanning fingerprint" : failed ? "Fingerprint not recognized" : "Fingerprint recognized")
+        : scanning ? "Scanning face" : failed ? "Face not recognized" : "Face recognized"
 
     property real sweep: 0
     property real resolve: scanning ? 0 : 1
     onSweepChanged: requestPaint()
     onResolveChanged: requestPaint()
+    onFingerprintChanged: requestPaint()
     onPhaseChanged: requestPaint()
     onVisibleChanged: if (visible) requestPaint()
 
@@ -78,6 +82,49 @@ Canvas {
         }
     }
 
+    function drawFingerprint(ctx, join, light, ink) {
+        // Close the outer ridge into the first ring while the inner ridges recede.
+        const gap = 1.01 * (1 - join);
+        ctx.save();
+        ctx.scale(0.92 + 0.08 * join, 1);
+        ctx.lineWidth = 2.5 + 0.7 * join;
+        ctx.beginPath();
+        ctx.arc(0, 0, 25, Math.PI / 2 + gap, 5 * Math.PI / 2 - gap);
+        ctx.strokeStyle = light;
+        ctx.stroke();
+        ctx.globalAlpha = join;
+        ctx.strokeStyle = ink;
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.globalAlpha = 1 - join;
+        ctx.lineWidth = 2.55;
+        ctx.strokeStyle = light;
+        ctx.beginPath();
+        ctx.moveTo(-17, 17);
+        ctx.bezierCurveTo(-14, 9, -19, 4, -17, -5);
+        ctx.moveTo(-15, -10);
+        ctx.bezierCurveTo(-6, -27, 17, -20, 17, -2);
+        ctx.bezierCurveTo(17, 5, 18, 9, 20, 12);
+        ctx.moveTo(-12, 21);
+        ctx.bezierCurveTo(-7, 12, -12, 5, -12, -2);
+        ctx.bezierCurveTo(-12, -18, 11, -19, 11.5, -3);
+        ctx.moveTo(12, 2);
+        ctx.quadraticCurveTo(12, 11, 16, 17);
+        ctx.moveTo(-6, 24);
+        ctx.quadraticCurveTo(-3, 19, -4, 13);
+        ctx.moveTo(-5, 8);
+        ctx.bezierCurveTo(-13, -11, 6, -14, 6, -2);
+        ctx.quadraticCurveTo(6, 12, 11, 21);
+        ctx.moveTo(0, -2);
+        ctx.bezierCurveTo(0, 6, 5, 17, 0, 25);
+        ctx.moveTo(6, 20);
+        ctx.lineTo(7, 24);
+        ctx.stroke();
+        ctx.restore();
+    }
+
     onPaint: {
         const ctx = getContext("2d");
         ctx.reset();
@@ -98,11 +145,6 @@ Canvas {
         if (join === 1) {
             drawRings(ctx, Math.min(1, (t - 0.18) / 0.52), ink);
         } else {
-            // Each rounded corner becomes a quarter of the same circle.
-            const side = 24 + join + pulse * (1 - join);
-            const radius = 10 + (side - 10) * join;
-            const gap = 12 * (1 - join);
-            const edge = side - radius;
             const light = ctx.createLinearGradient(0, -25, 0, 25);
             const band = 0.5 - 0.46 * Math.cos(turn);
             light.addColorStop(0, "#73caff");
@@ -110,6 +152,16 @@ Canvas {
             light.addColorStop(band, "#f2ffff");
             light.addColorStop(Math.min(1, band + 0.32), "#69f2cc");
             light.addColorStop(1, "#60daa2");
+            if (fingerprint) {
+                drawFingerprint(ctx, join, light, ink);
+                return;
+            }
+
+            // Each rounded corner becomes a quarter of the same circle.
+            const side = 24 + join + pulse * (1 - join);
+            const radius = 10 + (side - 10) * join;
+            const gap = 12 * (1 - join);
+            const edge = side - radius;
             ctx.save();
             ctx.rotate(join * Math.PI / 2);
             ctx.beginPath();

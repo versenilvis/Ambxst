@@ -9,6 +9,7 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.modules.components
 import qs.modules.corners
+import qs.modules.design as UI
 import qs.modules.notch
 import qs.modules.theme
 import qs.modules.widgets.dashboard.widgets
@@ -18,8 +19,53 @@ import qs.config
 WlSessionLockSurface {
     id: root
 
+    required property LockAuth auth
     required property bool lockActive
     signal authenticated()
+
+    readonly property int scanMotion: Math.max(0, Math.min(130, Config.animDuration))
+    readonly property bool canScan: lockActive && startAnim && !auth.blocked && !failLockSecondsLeft
+
+    function switchMethod(retry: bool) {
+        if (!canScan || !auth.available)
+            return;
+        passwordInput.clear();
+        passwordInput.forceActiveFocus();
+        errorMessage = "";
+        if (retry && auth.biometric)
+            auth.scan(auth.method);
+        else
+            auth.cycle();
+    }
+
+    Connections {
+        target: root.auth
+        function onMethodChanged() {
+            if (root.auth.biometric)
+                passwordInput.clear();
+        }
+        function onMatched() {
+            if (!root.lockActive || root.authenticating || !root.startAnim || root.failLockSecondsLeft > 0)
+                return;
+            passwordInput.clear();
+            if (!root.auth.succeeded) {
+                root.auth.succeeded = true;
+                root.auth.remember(root.auth.method);
+            }
+            confirmation.restart();
+        }
+    }
+
+    Timer {
+        id: confirmation
+        interval: root.scanMotion * 5
+        onTriggered: {
+            if (!root.lockActive || !root.auth.succeeded)
+                return;
+            root.startAnim = false;
+            unlockTimer.start();
+        }
+    }
 
     property bool startAnim: false
     property bool authenticating: false
@@ -338,9 +384,15 @@ WlSessionLockSurface {
             id: passwordInputBox
             variant: "bg"
             anchors.centerIn: parent
-            width: parent.width
-            height: 96
-            radius: Config.roundness > 0 ? (height / 2) * (Config.roundness / 16) : 0
+            property real collapse: root.auth.succeeded ? 1 : 0
+            Behavior on collapse {
+                enabled: root.lockActive && root.scanMotion > 0
+                NumberAnimation { duration: root.scanMotion * 3; easing.type: Easing.OutCubic }
+            }
+            width: parent.width - (parent.width - height) * collapse
+            height: parent.height
+            animateRadius: false
+            radius: Math.min(height / 2, Config.roundness * 3) * (1 - collapse * 0.5)
 
             property real shakeOffset: 0
             property bool showError: false
@@ -350,9 +402,12 @@ WlSessionLockSurface {
             }
 
             RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 24
-                anchors.rightMargin: 24
+                // Clip the field at its natural width while the avatar slides to center.
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 24 - 8 * passwordInputBox.collapse
+                width: passwordContainer.width - 48
+                height: passwordContainer.height
                 spacing: 16
 
                 // Avatar (64x64)
@@ -373,7 +428,7 @@ WlSessionLockSurface {
                         fillMode: Image.PreserveAspectCrop
                         smooth: true
                         asynchronous: true
-                        visible: status === Image.Ready
+                        visible: !root.auth.biometric && status === Image.Ready
 
                         layer.enabled: true
                         layer.effect: MultiEffect {
@@ -396,64 +451,45 @@ WlSessionLockSurface {
                         anchors.centerIn: parent
                         text: "👤"
                         font.pixelSize: 32
-                        visible: userAvatar.status !== Image.Ready
-                    }
-
-                    FaceAuth {
-                        id: faceAuth
-                        visible: root.lockActive
-                        onFinished: matched => {
-                            if (!root.lockActive || root.authenticating || !root.startAnim)
-                                return;
-                            if (matched) {
-                                passwordInput.clear();
-                                root.startAnim = false;
-                                unlockTimer.start();
-                            } else {
-                                root.errorMessage = "Face not recognized. Use your password or retry.";
-                                passwordInput.forceActiveFocus();
-                            }
-                        }
+                        visible: !root.auth.biometric && userAvatar.status !== Image.Ready
                     }
 
                     Rectangle {
                         anchors.fill: parent
                         radius: parent.radius
-                        color: Colors.background
-                        visible: faceAuth.busy
+                        color: passwordInputBox.color
+                        visible: root.auth.biometric
                         FaceScan {
                             anchors.centerIn: parent
-                            phase: FaceScan.Scanning
-                            motion: Config.animDuration
+                            fingerprint: root.auth.method === "fingerprint"
+                            phase: root.auth.succeeded ? FaceScan.Success
+                                : root.auth.failed ? FaceScan.Failure : FaceScan.Scanning
+                            motion: root.scanMotion
                         }
                     }
 
                     AbstractButton {
                         anchors.fill: parent
-                        visible: !!faceAuth.info.lock && !!faceAuth.info.ready
-                        enabled: !root.authenticating && root.startAnim && !root.failLockSecondsLeft
+                        visible: root.auth.available
+                        enabled: root.canScan
+                        focusPolicy: Qt.NoFocus
                         hoverEnabled: true
-                        Accessible.name: faceAuth.busy ? "Cancel scan" : "Scan face"
+                        Accessible.name: root.auth.failed ? "Retry scan" : "Switch unlock method"
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: Rectangle {
                             color: "transparent"
                             radius: avatarContainer.radius
-                            border.width: parent.hovered || parent.visualFocus ? 2 : 0
+                            border.width: parent.hovered ? 2 : 0
                             border.color: Colors.overBackground
                         }
-                        onClicked: {
-                            root.errorMessage = "";
-                            if (faceAuth.busy)
-                                faceAuth.cancel();
-                            else
-                                faceAuth.scan();
-                        }
+                        onClicked: root.switchMethod(root.auth.failed)
                     }
                 }
 
                 // Password field
                 StyledRect {
                     id: passwordFieldBg
+                    opacity: Math.max(0, 1 - passwordInputBox.collapse * 2)
                     Layout.fillWidth: true
                     Layout.preferredHeight: 48
                     Layout.alignment: Qt.AlignVCenter
@@ -469,7 +505,7 @@ WlSessionLockSurface {
                         // User icon / Spinner
                         Text {
                             id: userIcon
-                            text: authenticating ? Icons.spinnerGap : Icons.user
+                            text: root.authenticating ? Icons.spinnerGap : Icons.user
                             font.family: Icons.font
                             font.pixelSize: 24
                             color: passwordFieldBg.item
@@ -491,7 +527,7 @@ WlSessionLockSurface {
                                 id: spinnerTimer
                                 interval: 100
                                 repeat: true
-                                running: authenticating
+                                running: root.authenticating
                                 onTriggered: {
                                     userIcon.rotation = (userIcon.rotation + 45) % 360;
                                 }
@@ -509,7 +545,9 @@ WlSessionLockSurface {
                             id: passwordInput
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
-                            placeholderText: root.currentUsername
+                            placeholderText: root.auth.failed ? "Tap to retry"
+                                : root.auth.method === "fingerprint" ? "Touch sensor"
+                                : root.auth.method === "face" ? "Look at camera" : root.currentUsername
                             placeholderTextColor: Qt.rgba(passwordFieldBg.item.r, passwordFieldBg.item.g, passwordFieldBg.item.b, 0.5)
                             font.family: Config.theme.font
                             font.pixelSize: Styling.fontSize(0)
@@ -517,7 +555,17 @@ WlSessionLockSurface {
                             background: null
                             echoMode: TextInput.Password
                             verticalAlignment: TextInput.AlignVCenter
-                            enabled: !authenticating
+                            enabled: !root.authenticating && !root.auth.succeeded
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onTabPressed: event => {
+                                event.accepted = true;
+                                root.switchMethod(false);
+                            }
+                            Keys.onBacktabPressed: event => {
+                                event.accepted = true;
+                                root.switchMethod(false);
+                            }
+                            onPreeditTextChanged: if (root.lockActive && preeditText.length) root.auth.typePassword()
 
                             Behavior on color {
                                 enabled: Config.animDuration > 0
@@ -535,13 +583,12 @@ WlSessionLockSurface {
                                 }
                             }
 
-                            onTextEdited: if (faceAuth.busy) faceAuth.cancel()
+                            onTextEdited: if (root.lockActive) root.auth.typePassword()
                             onAccepted: {
-                                if (passwordInput.text.trim() === "")
+                                if (!passwordInput.text.length || root.auth.blocked || !root.startAnim)
                                     return;
-
-                                // Guardar contraseña y limpiar campo inmediatamente
-                                faceAuth.cancel();
+                                root.auth.typePassword();
+                                root.auth.submitting = true;
                                 authPasswordHolder.password = passwordInput.text;
                                 passwordInput.text = "";
 
@@ -549,6 +596,18 @@ WlSessionLockSurface {
                                 errorMessage = "";
                                 pamAuth.start();
                             }
+                        }
+
+                        UI.Pill {
+                            visible: root.auth.available
+                            enabled: root.canScan
+                            focusPolicy: Qt.NoFocus
+                            text: "Tab"
+                            hint: "Switch unlock method"
+                            pixels: UI.Design.bodySize - 2
+                            implicitHeight: 28
+                            implicitWidth: 42
+                            onClicked: root.switchMethod(false)
                         }
                     }
                 }
@@ -605,7 +664,7 @@ WlSessionLockSurface {
     Timer {
         id: unlockTimer
         interval: Config.animDuration * 2  // Wait for zoom out (1x) + fade out (1x)
-        onTriggered: root.authenticated()
+        onTriggered: if (root.lockActive && root.auth.locked) root.authenticated()
     }
 
     // Holder temporal para la contraseña durante autenticación
@@ -673,7 +732,10 @@ WlSessionLockSurface {
             // Limpiar contraseña
             authPasswordHolder.password = "";
 
+            if (!root.lockActive || !root.authenticating || !root.auth.submitting)
+                return;
             if (result === PamResult.Success) {
+                root.auth.remember("password");
                 // Autenticación exitosa - trigger exit animation
                 startAnim = false;
 
@@ -684,6 +746,7 @@ WlSessionLockSurface {
                 authenticating = false;
             } else {
                 // error de autenticacion
+                root.auth.submitting = false;
                 errorMessage = "Authentication failed";
                 console.warn("PAM auth failed with result:", result);
                 if (Config.animDuration > 0) {
@@ -750,6 +813,8 @@ WlSessionLockSurface {
             passwordInput.forceActiveFocus();
             focusKeepTimer.restart();
         } else {
+            confirmation.stop();
+            unlockTimer.stop();
             focusKeepTimer.stop();
         }
     }
@@ -778,6 +843,9 @@ WlSessionLockSurface {
             if (authenticating) {
                 console.warn("pam authentication timed out, resetting lock input");
                 authenticating = false;
+                root.auth.submitting = false;
+                if (pamAuth.active)
+                    pamAuth.abort();
                 errorMessage = "Authentication timed out";
                 authPasswordHolder.password = "";
                 passwordInput.text = "";

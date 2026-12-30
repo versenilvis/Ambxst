@@ -39,6 +39,7 @@ TestCase {
         request.cancelled = false;
         request.submissions = 0;
         request.failed = false;
+        request.supplementaryMessage = "";
         dialog.reset();
     }
 
@@ -52,6 +53,17 @@ TestCase {
         request.actionId = "other.action";
         verify(!dialog.removal);
         request.actionId = "org.freedesktop.policykit.exec";
+    }
+
+    function test_fingerprint_fallback() {
+        request.isResponseRequired = false;
+        request.supplementaryMessage = "Place your right index finger on the reader";
+        verify(dialog.scanning);
+        dialog.submit();
+        compare(request.submissions, 0);
+        request.isResponseRequired = true;
+        verify(!dialog.scanning);
+        verify(findChild(dialog, "responseField").enabled);
     }
 
     function test_retry() {

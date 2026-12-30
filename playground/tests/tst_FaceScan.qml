@@ -15,6 +15,21 @@ TestCase {
         motion: 0
     }
 
+    function test_fingerprint() {
+        scan.fingerprint = true;
+        scan.motion = 0;
+        scan.phase = Notch.FaceScan.Scanning;
+        compare(scan.Accessible.name, "Scanning fingerprint");
+        compare(scan.resolve, 0);
+        scan.phase = Notch.FaceScan.Failure;
+        compare(scan.Accessible.name, "Fingerprint not recognized");
+        compare(scan.resolve, 1);
+        scan.phase = Notch.FaceScan.Success;
+        compare(scan.Accessible.name, "Fingerprint recognized");
+        scan.fingerprint = false;
+        compare(scan.Accessible.name, "Face recognized");
+    }
+
     function test_reduced_motion() {
         scan.motion = 0;
         scan.phase = Notch.FaceScan.Scanning;

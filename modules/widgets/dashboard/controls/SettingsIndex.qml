@@ -89,6 +89,7 @@ QtObject {
         { label: "System Resources", keywords: "cpu ram memory usage monitor", section: 6, subSection: "resources", subLabel: "System > Resources", icon: Icons.circuitry, isIcon: true },
         
         // System > Idle
+        { label: "Fingerprint", keywords: "touch id fprint biometric lock sudo polkit", section: 6, subSection: "fingerprint", subLabel: "System > Fingerprint", icon: Icons.fingerprint, isIcon: true },
         { label: "Face Unlock", keywords: "howdy face id sudo camera biometric", section: 6, subSection: "face", subLabel: "System > Face Unlock", icon: Icons.camera, isIcon: true },
         { label: "Idle Settings", keywords: "screen lock timeout sleep suspend", section: 6, subSection: "idle", subLabel: "System > Idle", icon: Icons.moon, isIcon: true },
         { label: "Lock Command", keywords: "ambxst lock screen idle", section: 6, subSection: "idle", subLabel: "System > Idle", icon: Icons.moon, isIcon: true },

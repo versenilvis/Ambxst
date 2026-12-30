@@ -191,12 +191,18 @@ ShellRoot {
         sourceComponent: Dock {}
     }
 
+    LockAuth {
+        id: lockAuth
+        locked: sessionLock.secure && GlobalStates.lockscreenVisible
+    }
+
     // Secure lockscreen using WlSessionLock
     WlSessionLock {
         id: sessionLock
         locked: GlobalStates.lockscreenVisible
 
         LockScreen {
+            auth: lockAuth
             lockActive: GlobalStates.lockscreenVisible
             onAuthenticated: GlobalStates.lockscreenVisible = false
         }

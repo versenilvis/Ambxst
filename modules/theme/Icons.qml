@@ -45,6 +45,7 @@ QtObject {
     readonly property string scrolling: ""
 
     // Powermenu
+    readonly property string fingerprint: Symbols.fingerprint
     readonly property string lock: ""
     readonly property string suspend: ""
     readonly property string logout: ""

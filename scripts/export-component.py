@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 NOTCH = HERE.parent / "modules/notch"
 SAMPLES = HERE / "export"
 FORMATS = {"FaceScan": ("png", "gif", "webm", "svg"),
+           "FingerprintScan": ("png", "gif", "webm"),
            "Notch": ("png", "gif", "webm"), "PomodoroPanel": ("png",)}
 
 
@@ -24,10 +25,11 @@ def render(work, name, count, fps, failure):
         (work / "PomodoroPanel.qml").write_text(re.sub(r'(import qs\..+\n)+', imports + '\n', qml))
         component = "PomodoroPanel { anchors.centerIn: parent }"
     else:
-        width, height = (96, 96) if name == "FaceScan" else (220, 96)
+        width, height = (96, 96) if name != "Notch" else (220, 96)
         shutil.copy(NOTCH / "FaceScan.qml", work)
         component = """FaceScan {
             anchors.centerIn: parent
+            fingerprint: FINGERPRINT_VALUE
             motion: 0
             phase: window.ms < 1120 ? FaceScan.Scanning : FaceScan.RESULT
             sweep: Math.min(1, window.ms / 1120)
@@ -35,7 +37,8 @@ def render(work, name, count, fps, failure):
         }""".replace("RESULT", "Failure" if failure else "Success")
     scene = (SAMPLES / "Scene.qml.in").read_text()
     for key, value in dict(FPS=fps, COUNT=count, WIDTH=width, HEIGHT=height,
-                           BACKGROUND=str(name != "FaceScan").lower(), COMPONENT=component).items():
+                           BACKGROUND=str(name == "Notch").lower(), COMPONENT=component,
+                           FINGERPRINT=str(name == "FingerprintScan").lower()).items():
         scene = scene.replace(key + "_VALUE", str(value))
     (work / "main.qml").write_text(scene)
     subprocess.run(["/usr/lib/qt6/bin/qml", str(work / "main.qml")], cwd=work, check=True, timeout=60,

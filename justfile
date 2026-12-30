@@ -32,6 +32,14 @@ open module:
 preview kind:
     @qs -p shell.qml ipc call notchEvents preview "$1"
 
+# Preview a fingerprint match in the notch
+fingerprint:
+    @just preview fingerprint
+
+# Preview a rejected fingerprint in the notch
+fingerprint-fail:
+    @just preview fingerprint-fail
+
 # Preview successful face recognition
 faceid:
     @qs -p shell.qml ipc call notchEvents preview faceid
@@ -63,6 +71,7 @@ test:
 # Run clipboard, mail, screenshot and trash regression tests
 test-scripts:
     python3 -B scripts/test-face-auth.py
+    python3 -B scripts/test-fingerprint.py
     node scripts/test-clipboard-filters.cjs
     node scripts/test-mail-actions.cjs
     node scripts/test-screenshot-geometry.cjs

@@ -38,10 +38,11 @@ Item {
 
     // compact dynamic island pill width tailored to content
     readonly property real batteryContentWidth: Math.max(160, remainingTimeText.implicitWidth + 88)
-    readonly property bool facePreview: current?.mode === "faceid" || current?.mode === "faceid-fail"
-    implicitWidth: !current ? 0 : facePreview ? 100 : isBattery ? batteryContentWidth
+    readonly property bool fingerprintPreview: current?.mode === "fingerprint" || current?.mode === "fingerprint-fail"
+    readonly property bool scanPreview: fingerprintPreview || current?.mode === "faceid" || current?.mode === "faceid-fail"
+    implicitWidth: !current ? 0 : scanPreview ? 100 : isBattery ? batteryContentWidth
         : eventRow.implicitWidth + (expanded ? 48 : 28)
-    implicitHeight: facePreview ? 96 : current ? 36 : 0
+    implicitHeight: scanPreview ? 96 : current ? 36 : 0
 
     property var eventQueue: []
 
@@ -82,7 +83,7 @@ Item {
     // Only runs while something is on screen; idle costs nothing.
     Timer {
         id: dismissTimer
-        interval: root.facePreview ? 2980 : 3600
+        interval: root.scanPreview ? 2980 : 3600
         running: root.current !== null
         repeat: false
         onTriggered: {
@@ -289,6 +290,8 @@ Item {
             const pct = root.batteryPct !== "" ? root.batteryPct : "82";
             const lvl = root.batteryLevel >= 0 ? root.batteryLevel : 0.82;
             switch (kind) {
+            case "fingerprint":
+            case "fingerprint-fail":
             case "faceid":
             case "faceid-fail":
                 previewScan.restart();
@@ -322,7 +325,7 @@ Item {
                 root.show(Icons.bluetooth, Colors.outline, root.connectedBluetoothName(), "");
                 break;
             default:
-                return "unknown kind: " + kind + " (faceid faceid-fail charging full unplug low critical wifi wifioff bt btoff)";
+                return "unknown kind: " + kind + " (faceid faceid-fail fingerprint fingerprint-fail charging full unplug low critical wifi wifioff bt btoff)";
             }
             return "shown: " + kind;
         }
@@ -375,13 +378,14 @@ Item {
 
     Loader {
         anchors.centerIn: parent
-        active: root.facePreview
+        active: root.scanPreview
         opacity: root.closing ? 0 : 1
         Behavior on opacity { NumberAnimation { duration: Math.min(140, Config.animDuration) } }
         sourceComponent: FaceScan {
+            fingerprint: root.fingerprintPreview
             motion: Config.animDuration
             phase: previewScan.running ? FaceScan.Scanning
-                : root.current?.mode === "faceid-fail" ? FaceScan.Failure : FaceScan.Success
+                : root.current?.mode?.endsWith("-fail") ? FaceScan.Failure : FaceScan.Success
         }
     }
 
@@ -565,7 +569,7 @@ Item {
         id: eventRow
         anchors.centerIn: parent
         spacing: root.expanded ? 10 : 0
-        visible: root.current !== null && !root.isBattery && !root.facePreview
+        visible: root.current !== null && !root.isBattery && !root.scanPreview
         opacity: root.closing ? 0 : 1
 
         Behavior on opacity {
@@ -618,7 +622,7 @@ Item {
             Connections {
                 target: root
                 function onArrivedChanged() {
-                    if (root.arrived && !root.isBattery && !root.facePreview)
+                    if (root.arrived && !root.isBattery && !root.scanPreview)
                         pingAnim.restart();
                 }
             }

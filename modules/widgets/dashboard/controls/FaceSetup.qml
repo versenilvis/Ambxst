@@ -27,7 +27,7 @@ ColumnLayout {
 
     Binding {
         target: GlobalStates
-        property: "faceAuthorizationPending"
+        property: "biometricAuthorizationPending"
         value: root.authorizing
     }
 

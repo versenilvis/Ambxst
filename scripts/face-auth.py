@@ -226,7 +226,12 @@ def toggle_sudo(enable):
     if SUDO.is_symlink() or not re.fullmatch("[a-z_][a-z0-9_-]*", USER):
         sys.exit("Unsupported account or PAM policy")
     if enable:
-        if [s.split() for s in policy.splitlines()] != [
+        # An existing fingerprint block stays after Howdy when both are enabled.
+        fingerprint = (f"# Ambxst fingerprint authentication for {USER}\n"
+                       f"auth [success=ignore default=1] pam_succeed_if.so quiet user = {USER}\n"
+                       "auth sufficient pam_fprintd.so max-tries=1 timeout=6\n")
+        base = policy.replace("#%PAM-1.0\n" + fingerprint, "#%PAM-1.0\n", 1)
+        if [s.split() for s in base.splitlines()] != [
             ["#%PAM-1.0"], ["auth", "include", "system-auth"],
             ["account", "include", "system-auth"], ["session", "include", "system-auth"],
             ["session", "optional", "pam_systemd.so", "class=none"]]:

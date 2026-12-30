@@ -39,10 +39,10 @@ PanelWindow {
     color: "transparent"
 
     // Let the system authentication dialog take focus without remapping Settings.
-    WlrLayershell.layer: GlobalStates.faceAuthorizationPending ? WlrLayer.Bottom : WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: visible && !GlobalStates.faceAuthorizationPending
+    WlrLayershell.layer: GlobalStates.biometricAuthorizationPending ? WlrLayer.Bottom : WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: visible && !GlobalStates.biometricAuthorizationPending
         ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-    mask: GlobalStates.faceAuthorizationPending ? emptyRegion : null
+    mask: GlobalStates.biometricAuthorizationPending ? emptyRegion : null
     Region { id: emptyRegion }
     exclusionMode: ExclusionMode.Ignore
 

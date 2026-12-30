@@ -149,6 +149,17 @@ Item {
                             text: "Face Unlock"
                             sectionId: "face"
                         }
+                        SectionButton {
+                            text: "Fingerprint"
+                            sectionId: "fingerprint"
+                        }
+                    }
+
+                    Loader {
+                        Layout.fillWidth: true
+                        active: root.currentSection === "fingerprint"
+                        visible: active
+                        sourceComponent: FingerprintSetup {}
                     }
 
                     Loader {
