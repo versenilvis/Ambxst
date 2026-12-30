@@ -38,13 +38,17 @@ Singleton {
             friendlyWifiNetworks = [];
             return;
         }
-        friendlyWifiNetworks = [...wifiNetworks].sort((a, b) => {
+        const sorted = [...wifiNetworks].sort((a, b) => {
             if (a.active && !b.active)
                 return -1;
             if (!a.active && b.active)
                 return 1;
             return b.strength - a.strength;
         });
+        // Replacing the list resets scroll and expanded rows even when only signal strength changed.
+        if (sorted.length !== friendlyWifiNetworks.length
+                || sorted.some((ap, i) => ap !== friendlyWifiNetworks[i]))
+            friendlyWifiNetworks = sorted;
     }
 
     function applyNetworkState(netState): void {

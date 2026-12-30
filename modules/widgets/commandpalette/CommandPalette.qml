@@ -183,6 +183,7 @@ PanelWindow {
 
     onCurrentTabChanged: {
         viewer.reset();
+        if (settingsLoader.item) settingsLoader.item.searchQuery = "";
         sharedSearch.text = "";
         if (visible) {
             focusCurrentTab();
@@ -220,7 +221,7 @@ PanelWindow {
                     widgetsLoader.item.clearSearch();
                 GlobalStates.commandPaletteTab = 3;
                 if (settingsLoader.item) {
-                    settingsLoader.item.currentSection = 2;
+                    settingsLoader.item.selectResult(2);
                 }
             }
         }
@@ -285,6 +286,7 @@ PanelWindow {
             spacing: UI.Design.inset
 
             RowLayout {
+                visible: root.currentTab !== 3
                 Layout.fillWidth: true
                 spacing: 12
 
@@ -296,105 +298,111 @@ PanelWindow {
                     font.letterSpacing: 0.4
                 }
 
-                UI.Surface {
-                    inset: true
+                Item {
+                    id: headerSearch
                     Layout.preferredWidth: Math.min(340, background.width * 0.36)
                     Layout.preferredHeight: 40
-                    radius: UI.Design.rowRadius
 
-                    UI.Glyph {
-                        text: Symbols.search
-                        anchors.left: parent.left
-                        anchors.leftMargin: 12
-                        anchors.verticalCenter: parent.verticalCenter
-                        size: 18
-                        color: UI.Design.secondary
-                    }
-
-                    TextField {
-                        id: sharedSearch
-                        focus: true
+                    UI.Surface {
+                        parent: root.currentTab === 3 && settingsLoader.item
+                            ? settingsLoader.item.searchHost : headerSearch
                         anchors.fill: parent
-                        anchors.leftMargin: 38
-                        anchors.rightMargin: 8
-                        background: null
-                        color: Colors.overBackground
-                        placeholderTextColor: Colors.outline
-                        leftPadding: 0
-                        selectionColor: Qt.alpha(UI.Design.accent, 0.35)
-                        selectedTextColor: UI.Design.ink
-                        font.family: Styling.defaultFont
-                        font.pixelSize: Styling.fontSize(1)
-                        placeholderText: root.searchPlaceholders[root.currentTab]
-                        text: ""
+                        inset: true
+                        radius: UI.Design.rowRadius
 
-                        onTextChanged: {
-                            GlobalStates.resetPaletteHover();
-                            root.applySearch(text);
+                        UI.Glyph {
+                            text: Symbols.search
+                            anchors.left: parent.left
+                            anchors.leftMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: 18
+                            color: UI.Design.secondary
                         }
 
-                        Keys.onEscapePressed: {
-                            if (widgetsLoader.item?.optionsOpen) widgetsLoader.item.dismissOptions();
-                            else GlobalStates.commandPaletteVisible = false;
-                        }
+                        TextField {
+                            id: sharedSearch
+                            focus: true
+                            anchors.fill: parent
+                            anchors.leftMargin: 38
+                            anchors.rightMargin: 8
+                            background: null
+                            color: Colors.overBackground
+                            placeholderTextColor: Colors.outline
+                            leftPadding: 0
+                            selectionColor: Qt.alpha(UI.Design.accent, 0.35)
+                            selectedTextColor: UI.Design.ink
+                            font.family: Styling.defaultFont
+                            font.pixelSize: Styling.fontSize(1)
+                            placeholderText: root.searchPlaceholders[root.currentTab]
+                            text: ""
 
-                        // Delegate result navigation while the search field retains focus.
-                        Keys.onUpPressed: event => {
-                            GlobalStates.resetPaletteHover();
-                            const t = root.currentTabItem();
-                            if (t && t.navUp)
-                                t.navUp();
-                            else if (t && typeof t.selectPrevious === "function")
-                                t.selectPrevious();
-                            event.accepted = true;
-                        }
-
-                        Keys.onDownPressed: event => {
-                            GlobalStates.resetPaletteHover();
-                            const t = root.currentTabItem();
-                            if (t && t.navDown)
-                                t.navDown();
-                            else if (t && typeof t.selectNext === "function")
-                                t.selectNext();
-                            event.accepted = true;
-                        }
-
-                        onAccepted: {
-                            const t = root.currentTabItem();
-                            if (t && t.navAccept)
-                                t.navAccept();
-                            else if (t && typeof t.activateCurrent === "function")
-                                t.activateCurrent();
-                        }
-
-                        // Keep cursor editing available while searching.
-                        Keys.onLeftPressed: event => {
-                            if (sharedSearch.text.length === 0) {
+                            onTextChanged: {
                                 GlobalStates.resetPaletteHover();
-                                if (root.currentTab === 0 && !root.listMode && widgetsLoader.item)
-                                    widgetsLoader.item.moveSelection(-1);
-                                else
-                                    root.cycleTab(-1);
-                                event.accepted = true;
-                            } else {
-                                event.accepted = false;
+                                root.applySearch(text);
                             }
-                        }
 
-                        Keys.onRightPressed: event => {
-                            if (sharedSearch.text.length === 0) {
+                            Keys.onEscapePressed: {
+                                if (widgetsLoader.item?.optionsOpen) widgetsLoader.item.dismissOptions();
+                                else GlobalStates.commandPaletteVisible = false;
+                            }
+
+                            // Delegate result navigation while the search field retains focus.
+                            Keys.onUpPressed: event => {
                                 GlobalStates.resetPaletteHover();
-                                if (root.currentTab === 0 && !root.listMode && widgetsLoader.item)
-                                    widgetsLoader.item.moveSelection(1);
-                                else
-                                    root.cycleTab(1);
+                                const t = root.currentTabItem();
+                                if (t && t.navUp)
+                                    t.navUp();
+                                else if (t && typeof t.selectPrevious === "function")
+                                    t.selectPrevious();
                                 event.accepted = true;
-                            } else {
-                                event.accepted = false;
+                            }
+
+                            Keys.onDownPressed: event => {
+                                GlobalStates.resetPaletteHover();
+                                const t = root.currentTabItem();
+                                if (t && t.navDown)
+                                    t.navDown();
+                                else if (t && typeof t.selectNext === "function")
+                                    t.selectNext();
+                                event.accepted = true;
+                            }
+
+                            onAccepted: {
+                                const t = root.currentTabItem();
+                                if (t && t.navAccept)
+                                    t.navAccept();
+                                else if (t && typeof t.activateCurrent === "function")
+                                    t.activateCurrent();
+                            }
+
+                            // Keep cursor editing available while searching.
+                            Keys.onLeftPressed: event => {
+                                if (sharedSearch.text.length === 0) {
+                                    GlobalStates.resetPaletteHover();
+                                    if (root.currentTab === 0 && !root.listMode && widgetsLoader.item)
+                                        widgetsLoader.item.moveSelection(-1);
+                                    else
+                                        root.cycleTab(-1);
+                                    event.accepted = true;
+                                } else {
+                                    event.accepted = false;
+                                }
+                            }
+
+                            Keys.onRightPressed: event => {
+                                if (sharedSearch.text.length === 0) {
+                                    GlobalStates.resetPaletteHover();
+                                    if (root.currentTab === 0 && !root.listMode && widgetsLoader.item)
+                                        widgetsLoader.item.moveSelection(1);
+                                    else
+                                        root.cycleTab(1);
+                                    event.accepted = true;
+                                } else {
+                                    event.accepted = false;
+                                }
                             }
                         }
                     }
-
                 }
 
                 UI.Pill {
@@ -468,7 +476,7 @@ PanelWindow {
                     id: settingsLoader
                     active: root.currentTab === 3 || settingsLoader.status === Loader.Ready
                     sourceComponent: SettingsTab {
-                        showSearch: false
+                        onSearchFocusRequested: root.focusCurrentTab()
                     }
                     onLoaded: {
                         if (root.currentTab === 3)
@@ -500,6 +508,7 @@ PanelWindow {
                     hint: modelData
                     selected: index === root.currentTab
                     flat: true
+                    pixels: 19
                     Accessible.checked: selected
                     onClicked: root.selectSection(index)
 

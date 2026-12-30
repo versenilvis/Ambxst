@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import qs.modules.design as UI
 import qs.modules.theme
 import qs.modules.components
 import qs.config
@@ -27,15 +28,16 @@ RowLayout {
     signal toggleChanged(bool checked)
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 36
-    spacing: 8
+    height: Math.max(implicitHeight, UI.Design.controlHeight)
+    spacing: UI.Design.gap
 
     // Title
     Text {
         text: root.title
         font.family: Config.theme.font
-        font.pixelSize: Styling.fontSize(0)
-        font.weight: Font.Medium
+        font.pixelSize: UI.Design.bodySize + 6
+        font.weight: Font.Bold
+        elide: Text.ElideRight
         color: Colors.overBackground
     }
 

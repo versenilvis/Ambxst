@@ -105,6 +105,7 @@ Item {
                     text: root.connecting ? "Connecting…" : "Connected"
                         + (root.band ? "  ·  " + root.band : "")
                     font.pixelSize: UI.Design.bodySize - 2
+                    font.weight: Font.Normal
                     color: UI.Design.secondary
                 }
             }
@@ -112,7 +113,8 @@ Item {
                 visible: !root.connected && !root.connecting && root.band !== ""
                 text: root.band
                 color: UI.Design.secondary
-                font.pixelSize: UI.Design.bodySize - 3
+                font.pixelSize: UI.Design.bodySize - 2
+                font.weight: Font.Normal
             }
             UI.Glyph {
                 text: root.connected ? Icons.accept : Icons.lock
