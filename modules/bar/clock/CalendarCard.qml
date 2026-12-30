@@ -18,6 +18,7 @@ Item {
     property date now: new Date()
     property int monthShift: 0
     readonly property var todayItems: CalendarService.items(CalendarService.key(now))
+    property bool listExistingDays: false
     signal dayChosen(date day, bool showList)
 
     Component.onCompleted: CalendarService.loadMonth(viewingDate)
@@ -395,7 +396,10 @@ Item {
                                 readonly property string key: CalendarService.key(day)
                                 enabled: dayNum > 0
                                 HoverHandler { id: dayHover; cursorShape: Qt.PointingHandCursor }
-                                TapHandler { onTapped: root.dayChosen(dayCell.day, false) }
+                                readonly property bool hasEntries: enabled && CalendarService.items(key).length > 0
+                                TapHandler {
+                                    onTapped: root.dayChosen(dayCell.day, root.listExistingDays && dayCell.hasEntries)
+                                }
                                 readonly property bool isToday: root.isCurrentMonth && dayCell.dayNum === root.todayDate
 
                                 width: rightSection.width / 7
@@ -417,7 +421,7 @@ Item {
                                     width: 3
                                     height: 3
                                     radius: 2
-                                    visible: dayCell.enabled && CalendarService.items(dayCell.key).length > 0
+                                    visible: dayCell.hasEntries
                                     color: dayCell.isToday ? Colors.surfaceContainerLowest : Colors.primary
                                 }
 

@@ -1,11 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import qs.modules.services
 import qs.modules.theme
-import qs.modules.components
 import qs.modules.bar.clock
-import qs.config
 
 BaseWidget {
     id: root
@@ -24,9 +21,28 @@ BaseWidget {
 
     hasCardBackground: false
 
+    readonly property bool wantsKeyboard: visible && !agenda.picking && (pointer.hovered || agenda.visible)
+    HoverHandler { id: pointer }
+
     CalendarCard {
         id: calendarCard
-        onDayChosen: day => CalendarService.openDay(day)
+        visible: !agenda.visible
+        listExistingDays: true
+        onDayChosen: (day, showList) => agenda.choose(day, showList)
         anchors.fill: parent
+    }
+
+    CalendarAgenda {
+        id: agenda
+        visible: false
+        color: calendarCard.cardBg
+        border.color: calendarCard.cardBorder
+        anchors.fill: parent
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: agenda.visible && !agenda.picking
+        onActivated: agenda.back()
     }
 }

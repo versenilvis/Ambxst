@@ -70,7 +70,9 @@ PanelWindow {
 
     WlrLayershell.layer: WlrLayer.Bottom
     WlrLayershell.namespace: "quickshell:desktop"
-    WlrLayershell.keyboardFocus: (visible && WidgetService.isInteracting && !GlobalStates.commandPaletteVisible) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: visible && !GlobalStates.commandPaletteVisible
+        && (WidgetService.isInteracting || calendarWidget.wantsKeyboard)
+        ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
 
     visible: (Config.desktop?.enabled ?? true) && isWorkspaceEmptyOrFloating
@@ -186,6 +188,7 @@ PanelWindow {
             property var baseIconSelection: []
 
             onPressed: mouse => {
+                if (calendarWidget.wantsKeyboard) iconContainer.forceActiveFocus();
                 if (mouse.button === Qt.LeftButton) {
                     desktop.selectedPath = "";
                     selectStart = Qt.point(mouse.x, mouse.y);
