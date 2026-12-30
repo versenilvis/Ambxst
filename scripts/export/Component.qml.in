@@ -1,0 +1,76 @@
+import TARGET_MODULE as Target
+import QtQuick
+
+Window {
+    id: window
+    visible: true
+    width: scene.width
+    height: scene.height
+    readonly property var options: OPTIONS_VALUE
+    property Item subject
+    property int frame: 0
+    property double started: 0
+    property var initial: ({})
+
+    Item {
+        id: scene
+        width: window.options.width || 320
+        height: window.options.height || 180
+    }
+
+    function fail(reason) {
+        console.error(reason);
+        Qt.exit(1);
+    }
+
+    Component.onCompleted: Qt.callLater(() => {
+        const component = Qt.createComponent(Qt.resolvedUrl(options.source), Component.PreferSynchronous, window);
+        if (component.status !== Component.Ready)
+            return fail(component.errorString());
+        const item = component.createObject(scene, options.props);
+        if (!(item instanceof Item))
+            return fail(component.errorString() || "Expected a Qt Quick Item. Check required properties.");
+        subject = item;
+        if (!options.width && item.width > 0)
+            scene.width = Math.ceil(item.width);
+        if (!options.height && item.height > 0)
+            scene.height = Math.ceil(item.height);
+        if (item.width <= 0) item.width = scene.width;
+        if (item.height <= 0) item.height = scene.height;
+        if (scene.width > 2048 || scene.height > 2048)
+            return fail("Use --size to limit the scene to 2048x2048.");
+        item.anchors.centerIn = scene;
+        for (const key in options.to) {
+            if (typeof item[key] !== "number")
+                return fail("Expected a numeric property for --to: " + key);
+            initial[key] = item[key];
+        }
+        nextFrame();
+    })
+
+    function nextFrame() {
+        const progress = frame / Math.max(1, options.count - 1);
+        for (const key in options.to)
+            subject[key] = initial[key] + (options.to[key] - initial[key]) * progress;
+        capture.interval = frame ? Math.max(1, started + frame * 1000 / options.fps - Date.now()) : 32;
+        capture.restart();
+    }
+
+    Timer {
+        id: capture
+        onTriggered: {
+            if (!window.frame)
+                window.started = Date.now();
+            const ok = scene.grabToImage(image => {
+                if (!image.saveToFile("frame" + window.frame + ".png"))
+                    return window.fail("Cannot save frame");
+                if (++window.frame === window.options.count)
+                    Qt.quit();
+                else
+                    window.nextFrame();
+            }, Qt.size(scene.width * 2, scene.height * 2));
+            if (!ok)
+                window.fail("Cannot capture component");
+        }
+    }
+}

@@ -56,7 +56,7 @@ playground:
 reduced:
     AMBXST_REDUCE_MOTION=1 qs -p playground/shell.qml
 
-# Export a component, e.g. just export Notch --webm --fps 60
+# Discover components with just export --list --gif, or see just export --help
 export *args:
     @python3 scripts/export-component.py "$@"
 
