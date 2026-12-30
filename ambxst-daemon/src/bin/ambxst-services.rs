@@ -9,6 +9,8 @@ mod agents;
 mod downloads;
 #[path = "../services/history.rs"]
 mod history;
+#[path = "../services/howdy.rs"]
+mod howdy;
 
 #[path = "../services/calendar.rs"]
 mod calendar;
@@ -98,6 +100,11 @@ fn main() -> io::Result<()> {
             "activities" if request["op"] == "start" => {
                 if !watching {
                     watching = true;
+                    std::thread::spawn(|| {
+                        if let Err(e) = howdy::run() {
+                            eprintln!("Howdy events unavailable: {e}");
+                        }
+                    });
                     std::thread::spawn(|| {
                         if let Err(e) = downloads::run() {
                             eprintln!("Downloads unavailable: {e}");

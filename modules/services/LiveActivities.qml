@@ -3,11 +3,38 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.modules.theme
 
 Singleton {
     id: root
+
+    // Display only new Howdy outcomes for this user. Never consume sudo command logs.
+    signal sudoFaceStarted(int pid)
+    signal sudoFaceResult(int pid, bool matched)
+    Process {
+        running: true
+        command: ["sh", "-c",
+            'exec journalctl -b -q -n0 -f -o json --output-fields=_PID,MESSAGE _EXE=/usr/bin/sudo "_AUDIT_LOGINUID=$(id -u)" --grep="$1"',
+            "ambxst-sudo-face", "^pam_howdy\\(sudo:auth\\): (Login approved$|Failure[, ])"]
+        stdout: SplitParser {
+            onRead: line => {
+                const entry = JSON.parse(line);
+                const pid = Number(entry._PID);
+                if (!pid || typeof entry.MESSAGE !== "string")
+                    return;
+                if (entry.MESSAGE === "pam_howdy(sudo:auth): Login approved")
+                    root.sudoFaceResult(pid, true);
+                else if (entry.MESSAGE.startsWith("pam_howdy(sudo:auth): Failure"))
+                    root.sudoFaceResult(pid, false);
+            }
+        }
+        onExited: code => {
+            if (code !== 0)
+                console.warn("Cannot follow sudo Face Unlock results:", code);
+        }
+    }
 
     property int codexTasks: 0
     property double lastCodexCompletion: 0
@@ -77,6 +104,10 @@ Singleton {
             ShellServices.send({service: "activities", op: "start"});
         }
         function onReply(service, data) {
+            if (service === "sudo-face") {
+                root.sudoFaceStarted(data);
+                return;
+            }
             if (service !== "activities") return;
             if (data.error) {
                 console.warn("Activities:", data.error);

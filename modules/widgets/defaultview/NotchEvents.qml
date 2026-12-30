@@ -38,6 +38,7 @@ Item {
 
     // compact dynamic island pill width tailored to content
     readonly property real batteryContentWidth: Math.max(160, remainingTimeText.implicitWidth + 88)
+    readonly property bool sudoScanning: !!current?.sudoPid && !current.resolved
     readonly property bool fingerprintPreview: current?.mode === "fingerprint" || current?.mode === "fingerprint-fail"
     readonly property bool scanPreview: fingerprintPreview || current?.mode === "faceid" || current?.mode === "faceid-fail"
     implicitWidth: !current ? 0 : scanPreview ? 100 : isBattery ? batteryContentWidth
@@ -83,7 +84,8 @@ Item {
     // Only runs while something is on screen; idle costs nothing.
     Timer {
         id: dismissTimer
-        interval: root.scanPreview ? 2980 : 3600
+        // A missing result can dismiss a scan, but must never imply success.
+        interval: root.sudoScanning ? 12000 : root.current?.sudoPid ? 1150 : root.scanPreview ? 2980 : 3600
         running: root.current !== null
         repeat: false
         onTriggered: {
@@ -141,7 +143,7 @@ Item {
         };
 
         const isUrgent = mode === "charging" || mode === "unplug" || mode === "alert" || mode === "full";
-        if (!isUrgent && root.current !== null && !root.closing) {
+        if ((!isUrgent || root.sudoScanning) && root.current !== null && !root.closing) {
             root.eventQueue.push(evt);
             return;
         }
@@ -280,8 +282,37 @@ Item {
         NumberAnimation { target: root; property: "pulseOpacity"; to: 1.0; duration: 800; easing.type: Easing.InOutSine }
     }
 
-    // Fire an event by hand instead of waiting for the hardware to produce one:
-    //   qs ipc call notchEvents preview charging
+    Connections {
+        target: LiveActivities
+        function onSudoFaceStarted(pid: int) {
+            if (nextEventTimer.running) {
+                nextEventTimer.stop();
+                root.eventQueue.unshift(nextEventTimer.nextEvt);
+                nextEventTimer.nextEvt = null;
+            }
+            root.showScan("faceid", pid);
+        }
+        function onSudoFaceResult(pid: int, matched: bool) {
+            if (!root.sudoScanning || root.closing || root.current.sudoPid !== pid)
+                return;
+            // Keep the same Canvas alive throughout scanning and resolution.
+            root.current = Object.assign({}, root.current, {
+                mode: matched ? "faceid" : "faceid-fail", resolved: true
+            });
+            dismissTimer.restart();
+        }
+    }
+
+    function showScan(kind: string, pid: int) {
+        if (pid)
+            previewScan.stop();
+        else
+            previewScan.restart();
+        displayEvent({mode: kind, icon: "", label: "", value: "", meter: -1,
+                      pulse: false, sudoPid: pid, resolved: false});
+    }
+
+    // Fire an event by hand instead of waiting for hardware.
     IpcHandler {
         target: "notchEvents"
 
@@ -294,8 +325,7 @@ Item {
             case "fingerprint-fail":
             case "faceid":
             case "faceid-fail":
-                previewScan.restart();
-                root.displayEvent({ mode: kind, icon: "", label: "", value: "", meter: -1, pulse: false });
+                root.showScan(kind, 0);
                 break;
             case "charging":
                 root.show(Icons.lightning, Colors.green, "", pct, lvl, true, Battery.timeToFull ? Battery.timeToFull : "45m", "charging");
@@ -370,7 +400,7 @@ Item {
         return "Discharging";
     }
 
-    // Preview timing is independent of authentication.
+    // Only the manual preview has a simulated outcome.
     Timer {
         id: previewScan
         interval: 1120
@@ -383,8 +413,8 @@ Item {
         Behavior on opacity { NumberAnimation { duration: Math.min(140, Config.animDuration) } }
         sourceComponent: FaceScan {
             fingerprint: root.fingerprintPreview
-            motion: Config.animDuration
-            phase: previewScan.running ? FaceScan.Scanning
+            motion: root.current?.sudoPid ? Math.min(Config.animDuration, 190) : Config.animDuration
+            phase: (root.sudoScanning || previewScan.running) ? FaceScan.Scanning
                 : root.current?.mode?.endsWith("-fail") ? FaceScan.Failure : FaceScan.Success
         }
     }
