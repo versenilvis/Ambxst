@@ -31,7 +31,7 @@ Item {
     opacity: isNotchOpen ? 0.0 : 1.0
 
     Behavior on opacity {
-        enabled: Config.animDuration > 0
+        enabled: isNotchOpen && Config.animDuration > 0
         NumberAnimation {
             duration: Config.animDuration * 0.4
             easing.type: Easing.OutQuart
@@ -44,8 +44,24 @@ Item {
 
     readonly property bool expandedState: contentHoverHandler.hovered || notchHovered || isNavigating || Visibilities.playerMenuOpen
 
-    readonly property string backdropUrl: expandedState && notchMedia.visible && notchMedia.hasValidPlayer
-        && !hasActiveNotifications && !notchEvents.active ? notchMedia.mediaArtUrl : ""
+    readonly property bool hoverFeedback: expandedState && showActivities && !isNotchOpen
+        && !hasActiveNotifications && !notchEvents.active && !banner.visible
+    readonly property bool canPreviewMedia: showActivities && !agentActive && notchMedia.hasValidPlayer
+    readonly property bool wantsPreview: hoverFeedback && canPreviewMedia
+    property bool previewReady: false
+    readonly property bool mediaPreview: wantsPreview && (previewReady || Visibilities.playerMenuOpen
+        || Config.animDuration === 0)
+    readonly property bool lifted: hoverFeedback && !mediaPreview
+
+    // Passing across the bar should not switch the compact controls to the full player.
+    Timer {
+        interval: 140
+        running: root.wantsPreview && !root.mediaPreview
+        onTriggered: root.previewReady = true
+    }
+    onWantsPreviewChanged: if (!wantsPreview) previewReady = false
+
+    readonly property string backdropUrl: mediaPreview ? notchMedia.mediaArtUrl : ""
 
     property real mainRowMargin: (Config.notchTheme === "island" && hasActiveNotifications) ? 64 : 16
 
@@ -77,9 +93,11 @@ Item {
 
     implicitWidth: Math.round((notchContainer.notificationExpanded && hasActiveNotifications)
         ? Math.max(notificationMinWidth + (notificationPadding * 2), mainRowContentWidth)
-        : mainRowContentWidth)
+        : mainRowContentWidth + (lifted ? 14 : 0))
 
-    implicitHeight: (notchContainer.notificationExpanded && hasActiveNotifications) ? notificationContainerHeight : mainRowHeight
+    implicitHeight: (notchContainer.notificationExpanded && hasActiveNotifications)
+        ? notificationContainerHeight
+        : lifted ? Math.max(mainRowHeight, notchContainer.collapsedHeight) + 4 : mainRowHeight
 
     NotchResize on implicitWidth {}
     NotchResize on implicitHeight {}
@@ -128,13 +146,13 @@ Item {
             width: parent.width - mainRowMargin
             height: mainRowHeight
 
-            opacity: (hasActiveNotifications || root.isNotchOpen) ? 0 : 1
+            opacity: hasActiveNotifications ? 0 : 1
             visible: !banner.visible && opacity > 0 && !root.isNotchOpen
 
             Behavior on opacity {
                 enabled: Config.animDuration > 0
                 NumberAnimation {
-                    duration: (hasActiveNotifications || root.isNotchOpen) ? Config.animDuration * 0.2 : Config.animDuration
+                    duration: hasActiveNotifications ? Config.animDuration * 0.2 : Config.animDuration
                     easing.type: Easing.OutQuart
                 }
             }
@@ -150,7 +168,7 @@ Item {
 
             NotchMediaView {
                 id: notchMedia
-                expandedState: root.expandedState
+                expandedState: root.mediaPreview
                 width: root.width
                 height: root.height
                 anchors.centerIn: parent

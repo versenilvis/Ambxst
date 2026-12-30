@@ -18,6 +18,17 @@ Item {
     property var stackView: stackViewInternal
     property bool isHovered: false
 
+    function dismissImmediately() {
+        // Escape can interrupt a push before the default view has finished fading out.
+        if (stackViewInternal.depth <= 1) return;
+        stackViewInternal.pop(null, StackView.Immediate);
+        blurTransitionAnimation.stop();
+        stackContainer.transitionBlur = 0;
+        stackViewInternal.currentItem.opacity = 1;
+        isShowingDefault = true;
+        isShowingNotifications = false;
+    }
+
     // Screen-specific visibility properties passed from parent
     property var visibilities
     readonly property bool screenNotchOpen: visibilities ? (visibilities.dashboard || visibilities.powermenu || visibilities.tools

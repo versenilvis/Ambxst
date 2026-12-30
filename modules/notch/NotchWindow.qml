@@ -20,20 +20,20 @@ PanelWindow {
 
     anchors.top: true
 
-    // Keep the continuously animated surface small. Reserve room for hover
-    // previews and shadows without reallocating buffers on every animation frame.
-    readonly property int compactWidth: 512
+    // Fit the shelf and compact view in one surface. Resizing a full-screen
+    // buffer on Escape can briefly stretch the previous frame across the bar.
+    readonly property int compactWidth: 560
+    readonly property int compactHeight: 288
     readonly property int previewWidth: 896
-    readonly property int compactHeight: 96
     readonly property int previewHeight: 320
     readonly property real contentWidth: notchRegionContainer.width
-        + 2 * Math.max(activities.leftSide.width, activities.rightSide.width)
+        + (activities.enabled ? 2 * Math.max(activities.leftSide.width, activities.rightSide.width) : 0)
     readonly property real contentHeight: notchRegionContainer.height + 32
-    readonly property bool compact: !screenNotchOpen && !hoverActive && !hasAlert
-        && contentWidth <= compactWidth - 64 && contentHeight <= compactHeight
-    implicitWidth: screenNotchOpen || contentWidth > previewWidth - 64
+    readonly property bool largePanel: isDashboardOpen || isPowermenuOpen || isToolsOpen
+    readonly property bool compact: contentWidth <= compactWidth - 64 && contentHeight <= compactHeight
+    implicitWidth: largePanel || contentWidth > previewWidth - 64
         ? Screen.width : Math.min(Screen.width, compact ? compactWidth : previewWidth)
-    implicitHeight: screenNotchOpen || contentHeight > previewHeight
+    implicitHeight: largePanel || contentHeight > previewHeight
         ? Screen.height : Math.min(Screen.height, compact ? compactHeight : previewHeight)
 
     readonly property bool unmapForFullscreen: activeWindowFullscreen && !screenNotchOpen && !hasAlert
@@ -48,9 +48,14 @@ PanelWindow {
     Shortcut {
         sequence: "Escape"
         enabled: notchPanel.screenNotchOpen
-        onActivated: {
-            Visibilities.setActiveModule("");
-        }
+        autoRepeat: false
+        onActivated: notchPanel.dismissWithEscape()
+    }
+
+    function dismissWithEscape() {
+        if (!screenNotchOpen) return;
+        Visibilities.setActiveModule("");
+        notchContainer.dismissImmediately();
     }
 
     // Get this screen's visibility state
@@ -172,6 +177,32 @@ PanelWindow {
         }
     }
 
+    // Only the input surface spans the screen. Leave the shelf itself interactive.
+    PanelWindow {
+        id: outsideArea
+        screen: notchPanel.screen
+        visible: notchPanel.screenNotchOpen && !notchPanel.largePanel
+        anchors { top: true; bottom: true; left: true; right: true }
+        color: "transparent"
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        mask: Region {
+            item: outsideArea.contentItem
+            Region {
+                intersection: Intersection.Subtract
+                x: Math.floor((outsideArea.width - notchRegionContainer.width) / 2)
+                width: Math.ceil(notchRegionContainer.width)
+                height: Math.ceil(notchRegionContainer.height)
+            }
+        }
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onClicked: Visibilities.setActiveModule("")
+        }
+    }
+
     HyprlandFocusGrab {
         id: focusGrab
         windows: {
@@ -182,7 +213,7 @@ PanelWindow {
             }
             return windowList;
         }
-        active: notchPanel.screenNotchOpen
+        active: notchPanel.largePanel
 
         onCleared: {
             if (active && !Visibilities.contextMenuVisible) {
@@ -342,7 +373,7 @@ PanelWindow {
                 // Handle global keyboard events
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Escape && notchPanel.screenNotchOpen) {
-                        Visibilities.setActiveModule("");
+                        notchPanel.dismissWithEscape();
                         event.accepted = true;
                     }
                 }
