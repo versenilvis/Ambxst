@@ -1,0 +1,26 @@
+#!/usr/bin/bash -p
+# Installed as a root-owned, argument-free sudo command.
+set -eu
+[[ $# == 0 && $EUID == 0 ]] || exit 10
+[[ ${SUDO_UID:-} =~ ^[1-9][0-9]*$ && ${SUDO_GID:-} =~ ^[0-9]+$ ]] || exit 10
+export LC_ALL=C PATH=/usr/bin
+cd /
+exec 9>/run/ambxst-restart-windows.lock
+flock -n 9 || exit 11
+
+entries=$(efibootmgr) || exit 12
+windows=$(sed -nE 's/^Boot([0-9A-Fa-f]{4})\*[[:space:]]+Windows Boot Manager([[:space:]].*)?$/\1/p' <<<"$entries")
+[[ $windows =~ ^[[:xdigit:]]{4}$ ]] || exit 13
+[[ $entries != *BootNext:* ]] || exit 14
+efibootmgr --bootnext "$windows" >/dev/null || exit 15
+
+# systemctl checks sessions against the caller's real UID. Keep the parent
+# privileged for rollback, but restart as the user who clicked the button.
+if ! setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --no-new-privs --reset-env \
+        /usr/bin/systemctl --check-inhibitors=yes reboot 9>&-; then
+    entries=$(efibootmgr) || exit 16
+    if grep -iqx "BootNext: $windows" <<<"$entries"; then
+        efibootmgr --delete-bootnext >/dev/null || exit 16
+    fi
+    exit 17
+fi
