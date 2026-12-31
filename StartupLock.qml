@@ -24,12 +24,18 @@ ShellRoot {
 
     Component.onCompleted: Quickshell.watchFiles = false
 
+    LockAuth {
+        id: lockAuth
+        locked: sessionLock.secure && sessionLock.locked
+    }
+
     WlSessionLock {
         id: sessionLock
         locked: true
 
         LockScreen {
             id: surface
+            auth: lockAuth
 
             Connections {
                 target: root.framePresented || !root.gate ? null : surface.contentItem.Window.window
