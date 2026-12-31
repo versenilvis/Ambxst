@@ -511,10 +511,9 @@ Item {
                             height: root.cellSize
                             radius: UI.Design.rowRadius
                             readonly property bool selected: root.focusedFlatIndex === modelData.flatIndex
-                            color: mouse.pressed ? UI.Design.selected
-                                : mouse.containsMouse ? Qt.alpha(UI.Design.ink, 0.15)
-                                : selected ? UI.Design.raised : "transparent"
-                            border.color: selected ? Qt.alpha(UI.Design.ink, 0.35) : "transparent"
+                            color: selected ? (mouse.pressed ? Qt.darker(UI.Design.accent, 1.15) : UI.Design.accent)
+                                : mouse.pressed ? UI.Design.selected
+                                : mouse.containsMouse ? Qt.alpha(UI.Design.ink, 0.15) : "transparent"
                             Accessible.role: Accessible.Button
                             Accessible.name: modelData.name
                             Accessible.onPressAction: root.copyEmoji(modelData)
