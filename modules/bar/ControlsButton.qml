@@ -81,7 +81,7 @@ Item {
         bar: root.bar
         popupPadding: UI.Design.inset
         onIsOpenChanged: if (isOpen) Brightness.refresh()
-        contentWidth: 244
+        contentWidth: 222
         contentHeight: slidersColumn.implicitHeight + popupPadding * 2
 
         ColumnLayout {

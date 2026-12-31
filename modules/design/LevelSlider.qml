@@ -25,7 +25,7 @@ T.Slider {
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width
-            height: control.pressed || control.visualFocus ? 7 : 6
+            height: control.pressed || control.visualFocus ? 12 : 10
             radius: height / 2
             color: "#40ffffff"
             Behavior on height {
