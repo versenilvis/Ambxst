@@ -46,8 +46,11 @@ Item {
     readonly property bool expandedState: contentHoverHandler.hovered || notchHovered || isNavigating || Visibilities.playerMenuOpen
 
     readonly property bool hoverFeedback: expandedState && showActivities && !isNotchOpen
+        && !notchContainer.closingPanel && !notchContainer.hoverBlocked
         && !hasActiveNotifications && !notchEvents.active && !banner.visible
     readonly property bool canPreviewMedia: showActivities && !agentActive && notchMedia.hasValidPlayer
+    readonly property size mediaPreviewSize: canPreviewMedia
+        ? Qt.size(notchMedia.expandedWidth, notchMedia.expandedHeight) : Qt.size(0, 0)
     readonly property bool wantsPreview: hoverFeedback && canPreviewMedia
     property bool previewReady: false
     readonly property bool mediaPreview: wantsPreview && (previewReady || Visibilities.playerMenuOpen
@@ -62,7 +65,8 @@ Item {
     }
     onWantsPreviewChanged: if (!wantsPreview) previewReady = false
 
-    readonly property string backdropUrl: mediaPreview ? notchMedia.mediaArtUrl : ""
+    readonly property real backdropProgress: notchMedia.expansion
+    readonly property string backdropUrl: backdropProgress > 0 ? notchMedia.mediaArtUrl : ""
 
     property real mainRowMargin: (Config.notchTheme === "island" && hasActiveNotifications) ? 64 : 16
 
@@ -100,9 +104,6 @@ Item {
     implicitHeight: (notchContainer.notificationExpanded && hasActiveNotifications)
         ? notificationContainerHeight
         : lifted ? Math.max(mainRowHeight, notchContainer.collapsedHeight) + 4 : mainRowHeight
-
-    NotchResize on implicitWidth {}
-    NotchResize on implicitHeight {}
 
     Keys.onPressed: event => {
         if (expandedState && activePlayer) {
@@ -145,6 +146,8 @@ Item {
             id: mainRow
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: notchContainer.closingPanel
+                ? Math.min(0, (notchContainer.collapsedHeight - parent.height) / 2) : 0
             width: parent.width - mainRowMargin
             height: mainRowHeight
 
@@ -171,7 +174,7 @@ Item {
             NotchMediaView {
                 id: notchMedia
                 expandedState: root.mediaPreview
-                width: root.width
+                width: Math.min(root.width, expandedWidth)
                 height: root.height
                 anchors.centerIn: parent
                 opacity: (!root.agentActive && !notchEvents.active && notchMedia.hasValidPlayer) ? 1 : 0

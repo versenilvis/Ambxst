@@ -22,24 +22,28 @@ PanelWindow {
 
     // Fit the shelf and compact view in one surface. Resizing a full-screen
     // buffer on Escape can briefly stretch the previous frame across the bar.
-    readonly property int compactWidth: 560
-    readonly property int compactHeight: 288
+    // Keep the Wayland surface stable across hover. A resize can send a pointer
+    // leave, which collapses the player and triggers another enter at the same spot.
+    readonly property size mediaSize: notchContainer.stackView.currentItem?.mediaPreviewSize ?? Qt.size(0, 0)
+    readonly property real sideSpace: activities.enabled
+        ? 2 * Math.max(activities.leftSide.width, activities.rightSide.width) : 0
+    readonly property int compactWidth: Math.max(560,
+        Math.ceil((mediaSize.width + notchContainer.totalCornerWidth + sideSpace + 64) / 32) * 32)
+    readonly property int compactHeight: Math.max(288, Math.ceil(mediaSize.height + notchContainer.anchors.topMargin + 32))
     readonly property int previewWidth: 896
     readonly property int previewHeight: 320
-    readonly property real contentWidth: notchRegionContainer.width
-        + (activities.enabled ? 2 * Math.max(activities.leftSide.width, activities.rightSide.width) : 0)
+    readonly property real contentWidth: notchRegionContainer.width + sideSpace
     readonly property real contentHeight: notchRegionContainer.height + 32
     readonly property bool largePanel: isDashboardOpen || isPowermenuOpen || isToolsOpen
     readonly property bool compact: contentWidth <= compactWidth - 64 && contentHeight <= compactHeight
-    readonly property bool largeSurface: largePanel || (collapse.running && collapse.holdLarge)
     Timer {
         id: collapse
-        property bool holdLarge: false
+        property size surfaceSize
         interval: Config.animDuration
     }
-    implicitWidth: largeSurface || contentWidth > previewWidth - 64
+    implicitWidth: collapse.running ? collapse.surfaceSize.width : largePanel || contentWidth > previewWidth - 64
         ? Screen.width : Math.min(Screen.width, compact ? compactWidth : previewWidth)
-    implicitHeight: largeSurface || contentHeight > previewHeight
+    implicitHeight: collapse.running ? collapse.surfaceSize.height : largePanel || contentHeight > previewHeight
         ? Screen.height : Math.min(Screen.height, compact ? compactHeight : previewHeight)
 
     readonly property bool unmapForFullscreen: activeWindowFullscreen && !screenNotchOpen && !hasAlert
@@ -58,12 +62,17 @@ PanelWindow {
         onActivated: notchPanel.dismissWithEscape()
     }
 
-    function dismissWithEscape() {
-        if (!screenNotchOpen) return;
+    function beginCollapse() {
         if (Config.animDuration > 0) {
-            collapse.holdLarge = largePanel;
+            collapse.surfaceSize = Qt.size(width, height);
             collapse.restart();
         }
+        notchContainer.hoverBlocked = notchContainer.isHovered;
+    }
+
+    function dismissWithEscape() {
+        if (!screenNotchOpen) return;
+        beginCollapse();
         Visibilities.setActiveModule("");
         notchContainer.dismissPanel();
     }
@@ -84,31 +93,30 @@ PanelWindow {
     onTargetViewChanged: {
         if (targetView)
             collapse.stop();
+        else if (!collapse.running && notchContainer.stackView.depth > 1)
+            beginCollapse();
         Qt.callLater(syncStack);
     }
 
     function syncStack() {
         const stack = notchContainer.stackView;
-        if (stack.busy) return;
-        if (targetView) {
-            if (stack.currentItem === targetView) return;
-            if (stack.depth > 1) stack.replace(targetView);
-            else stack.push(targetView);
-            const openedView = targetView;
-            // Route arrows to the action grid as soon as the menu starts opening.
-            if (openedView === powermenuView) {
-                powermenuView.forceActiveFocus();
-                return;
-            }
-            Qt.callLater(() => {
-                if (targetView === openedView && stack.currentItem === openedView)
-                    notchContainer.forceActiveFocus();
-            });
-        } else if (stack.depth > 1) {
-            stack.pop();
-            notchContainer.isShowingDefault = true;
-            notchContainer.isShowingNotifications = false;
+        if (!targetView) {
+            notchContainer.dismissPanel();
+            return;
         }
+        if (stack.busy || stack.currentItem === targetView) return;
+        if (stack.depth > 1) stack.replace(targetView);
+        else stack.push(targetView);
+        const openedView = targetView;
+        // Route arrows to the action grid as soon as the menu starts opening.
+        if (openedView === powermenuView) {
+            powermenuView.forceActiveFocus();
+            return;
+        }
+        Qt.callLater(() => {
+            if (targetView === openedView && stack.currentItem === openedView)
+                notchContainer.forceActiveFocus();
+        });
     }
 
     Connections {
@@ -338,6 +346,8 @@ PanelWindow {
 
     Item {
         id: notchRegionContainer
+        // Rounding the center mid-resize can reverse the trailing bubble by a fraction of a pixel.
+        anchors.alignWhenCentered: false
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         width: Math.max(notchAnimationContainer.width, notificationPopupContainer.visible ? notificationPopupContainer.width : 0)
@@ -351,6 +361,7 @@ PanelWindow {
         // Animation container for reveal/hide
         Item {
             id: notchAnimationContainer
+            anchors.alignWhenCentered: false
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
             width: notchContainer.width
@@ -407,7 +418,7 @@ PanelWindow {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: notchContainer.width
                 y: notchContainer.y + Math.round((notchContainer.collapsedHeight - height) / 2)
-                expanded: notchPanel.screenNotchOpen || notchContainer.stackView.busy
+                expanded: notchPanel.screenNotchOpen || collapse.running || notchContainer.stackView.busy
             }
         }
 

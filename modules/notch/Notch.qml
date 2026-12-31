@@ -20,6 +20,7 @@ Item {
 
     // Release the old panel immediately, but animate the silhouette from its current size.
     property bool closingPanel: false
+    property bool hoverBlocked: false
 
     function dismissPanel() {
         if (stackViewInternal.depth <= 1) return;
@@ -44,21 +45,14 @@ Item {
     readonly property int cornerSize: Config.roundness > 0 ? Config.roundness + 4 : 0
     readonly property int totalCornerWidth: Config.notchTheme === "default" ? cornerSize * 2 : 0
 
-    implicitWidth: screenNotchOpen 
-        ? Math.max(stackContainer.width + totalCornerWidth, 290) 
-        : stackContainer.width + totalCornerWidth
-    implicitHeight: Math.max(stackContainer.height, collapsedHeight)
+    implicitWidth: screenNotchOpen
+        ? Math.max(stackContainer.targetWidth + totalCornerWidth, 290)
+        : stackContainer.targetWidth + totalCornerWidth
+    implicitHeight: Math.max(stackContainer.targetHeight, collapsedHeight)
 
-    // DefaultView animates hover sizing itself; the background must follow it frame for frame.
-    NotchResize on implicitWidth {
-        closing: notchContainer.closingPanel
-        enabled: (closing || notchContainer.screenNotchOpen || stackViewInternal.busy) && Config.animDuration > 0
-    }
-
-    NotchResize on implicitHeight {
-        closing: notchContainer.closingPanel
-        enabled: (closing || notchContainer.screenNotchOpen || stackViewInternal.busy) && Config.animDuration > 0
-    }
+    // Animate the bounds once. The compact view follows the rendered size.
+    NotchResize on implicitWidth {}
+    NotchResize on implicitHeight {}
 
     // Only the silhouette casts a shadow. Keep animated text and artwork
     // outside this layer so they cannot invalidate the blur on every frame.
@@ -246,6 +240,7 @@ Item {
             id: backdropLoader
             anchors.fill: parent
             readonly property string artwork: stackViewInternal.currentItem?.backdropUrl ?? ""
+            opacity: stackViewInternal.currentItem?.backdropProgress ?? 1
             active: visible && artwork !== ""
             sourceComponent: ClippingRectangle {
                 topLeftRadius: notchRect.topLeftRadius
@@ -292,6 +287,8 @@ Item {
             enabled: true
 
             onHoveredChanged: {
+                if (!hovered || notchContainer.closingPanel)
+                    notchContainer.hoverBlocked = hovered;
                 isHovered = hovered;
                 if (stackViewInternal.currentItem && stackViewInternal.currentItem.hasOwnProperty("notchHovered")) {
                     stackViewInternal.currentItem.notchHovered = hovered;
@@ -302,8 +299,13 @@ Item {
         Item {
             id: stackContainer
             anchors.centerIn: parent
-            width: stackViewInternal.currentItem ? stackViewInternal.currentItem.implicitWidth + (screenNotchOpen ? 32 : 0) : (screenNotchOpen ? 32 : 0)
-            height: stackViewInternal.currentItem ? stackViewInternal.currentItem.implicitHeight + (screenNotchOpen ? 32 : 0) : (screenNotchOpen ? 32 : 0)
+            readonly property int padding: notchContainer.screenNotchOpen ? 32 : 0
+            readonly property real targetWidth: (stackViewInternal.currentItem?.implicitWidth ?? 0) + padding
+            readonly property real targetHeight: (stackViewInternal.currentItem?.implicitHeight ?? 0) + padding
+            readonly property bool followBounds: stackViewInternal.depth === 1
+                && !notchContainer.screenNotchOpen && !notchContainer.hasActiveNotifications
+            width: followBounds ? notchRect.width : targetWidth
+            height: followBounds ? notchRect.height : targetHeight
             clip: true
 
             // Propiedad para controlar el blur durante las transiciones

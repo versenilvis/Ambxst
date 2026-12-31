@@ -15,6 +15,11 @@ Item {
 
     required property var media
     readonly property bool compact: media.dashboardMode
+    readonly property real progress: media.expansion
+
+    function reveal(start: real): real {
+        return Math.max(0, Math.min(1, (progress - start) / (1 - start)));
+    }
     readonly property var player: media.player
     property string chooser: ""
     onVisibleChanged: if (!visible) chooser = ""
@@ -45,12 +50,12 @@ Item {
 
     ColorQuantizer {
         id: palette
-        source: root.visible && artwork.status === Image.Ready ? artwork.source : ""
+        source: root.visible && root.progress > 0 && artwork.status === Image.Ready ? artwork.source : ""
         depth: 2
         rescaleSize: 24
     }
     Timer {
-        running: root.visible && root.media.isPlaying && root.duration > 0 && !seek.pressed
+        running: root.visible && root.enabled && root.media.isPlaying && root.duration > 0 && !seek.pressed
         interval: 1000
         repeat: true
         onTriggered: root.player?.positionChanged()
@@ -83,16 +88,20 @@ Item {
     ClippingRectangle {
         id: cover
         visible: !root.chooser
-        x: 13
-        y: root.compact ? 3 : 13
-        width: root.compact ? 56 : Math.min(66, root.height - 104)
+        x: 8 + 5 * root.progress
+        y: root.compact ? 3 : Math.min((root.height - width) / 2, 1 + 12 * root.progress)
+        width: root.compact ? 56 : 26 + 40 * root.progress
         height: width
-        radius: Styling.radius(0)
+        radius: Math.min(width * 0.31, Styling.radius(0))
         color: Qt.alpha(root.accent, 0.14)
         Image {
             id: artwork
             anchors.fill: parent
             source: root.media.mediaArtUrl
+            onStatusChanged: {
+                if (status === Image.Error && source.toString() === root.media.browserCover)
+                    root.media.failedCover = root.media.browserCover;
+            }
             sourceSize: Qt.size(144, 144)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
@@ -103,7 +112,7 @@ Item {
             text: Icons.headphones
             color: root.accent
             font.family: Icons.font
-            font.pixelSize: 36
+            font.pixelSize: 16 + 20 * root.progress
         }
     }
 
@@ -111,15 +120,16 @@ Item {
         id: wave
         visible: cover.visible
         anchors.right: parent.right
-        anchors.rightMargin: 16
+        anchors.rightMargin: 8 + 8 * root.progress
         anchors.verticalCenter: cover.verticalCenter
         playing: root.media.isPlaying
-        accent: root.accent
+        accent: root.progress > 0 ? root.accent : Colors.primary
         endColor: Colors.blue
     }
 
     Column {
-        visible: cover.visible
+        opacity: root.reveal(0.38)
+        visible: cover.visible && opacity > 0
         anchors.left: cover.right
         anchors.leftMargin: 13
         anchors.right: wave.left
@@ -142,7 +152,8 @@ Item {
     }
 
     RowLayout {
-        visible: cover.visible
+        opacity: root.reveal(0.76)
+        visible: cover.visible && opacity > 0
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.leftMargin: 16
@@ -260,6 +271,8 @@ Item {
     }
 
     RowLayout {
+        opacity: root.reveal(0.85)
+        visible: opacity > 0
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom

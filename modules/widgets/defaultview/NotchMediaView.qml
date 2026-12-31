@@ -1,8 +1,6 @@
 import QtQuick
-import Quickshell.Widgets
 import Quickshell.Hyprland
 import Quickshell.Services.Mpris
-import qs.modules.notch
 import qs.modules.widgets.dashboard.widgets
 import qs.modules.theme
 import qs.modules.services
@@ -126,68 +124,19 @@ Item {
         : hasValidPlayer ? collapsedWidth : (Config.notchTheme === "island" ? 180 : 200)
     implicitHeight: expandedState && hasValidPlayer ? expandedHeight : collapsedHeight
 
-    Item {
-        id: contentContainer
+    // Only a media hover should morph the artwork. Other panels also resize the notch.
+    property bool trackingPreview: false
+    onExpandedStateChanged: if (expandedState && !dashboardMode) trackingPreview = true
+    onHeightChanged: if (!expandedState && height <= collapsedHeight + 4) trackingPreview = false
+    onVisibleChanged: if (!visible) trackingPreview = false
+    readonly property real expansion: dashboardMode ? 1 : !trackingPreview ? 0
+        : Math.max(0, Math.min(1, (height - collapsedHeight - 4) / (expandedHeight - collapsedHeight - 4)))
+
+    AppleNowPlayingTab {
+        media: notchMediaView
         anchors.fill: parent
+        anchors.margins: notchMediaView.dashboardMode ? 0 : 8
         visible: notchMediaView.hasValidPlayer
-        clip: true // Prevent content from bleeding outside notch bounds during animation
-        
-        Item {
-            width: notchMediaView.collapsedWidth - 32
-            height: 26
-            anchors.centerIn: parent
-            opacity: notchMediaView.expandedState ? 0 : 1
-            visible: opacity > 0
-            Behavior on opacity {
-                NumberAnimation { duration: Config.animDuration / 3 }
-            }
-
-            ClippingRectangle {
-                width: 26
-                height: width
-                radius: Math.min(8, Styling.radius(0))
-                color: Colors.surfaceBright
-                Image {
-                    id: collapsedArtwork
-                    anchors.fill: parent
-                    source: notchMediaView.mediaArtUrl
-                    onStatusChanged: {
-                        if (status === Image.Error && source.toString() === notchMediaView.browserCover)
-                            notchMediaView.failedCover = notchMediaView.browserCover;
-                    }
-                    sourceSize: Qt.size(64, 64)
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                }
-                Text {
-                    anchors.centerIn: parent
-                    visible: collapsedArtwork.status !== Image.Ready
-                    text: Icons.headphones
-                    color: Colors.primary
-                    font.family: Icons.font
-                    font.pixelSize: 16
-                }
-            }
-            NotchWave {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                accent: Colors.primary
-                endColor: Colors.blue
-                playing: notchMediaView.isPlaying
-            }
-        }
-
-        AppleNowPlayingTab {
-            media: notchMediaView
-            width: notchMediaView.dashboardMode ? parent.width : notchMediaView.expandedWidth - 16
-            height: notchMediaView.dashboardMode ? parent.height : notchMediaView.expandedHeight - 16
-            anchors.centerIn: parent
-            opacity: notchMediaView.expandedState ? 1 : 0
-            visible: opacity > 0
-            enabled: notchMediaView.expandedState
-            Behavior on opacity {
-                NumberAnimation { duration: Config.animDuration / 2; easing.type: Easing.OutQuad }
-            }
-        }
+        enabled: notchMediaView.expandedState
     }
 }

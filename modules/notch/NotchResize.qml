@@ -7,7 +7,6 @@ Behavior {
     id: motion
 
     property bool expanding: false
-    property bool closing: false
     enabled: Config.animDuration > 0
 
     // Sample direction once so an interrupted resize starts from the current bounds.
@@ -17,8 +16,11 @@ Behavior {
     }
 
     NumberAnimation {
-        duration: motion.closing ? Config.animDuration : Math.round(Config.animDuration * (motion.expanding ? 1.1 : 0.85))
+        duration: Math.round(Config.animDuration * (motion.expanding ? 1.1 : 1))
         easing.type: Easing.BezierSpline
-        easing.bezierCurve: motion.closing ? [0.3, 0.12, 0.34, 1, 1, 1] : [0.2, 0.78, 0.23, 1, 1, 1]
+        // Let the opening settle slightly past its target. Close without reversing.
+        easing.bezierCurve: motion.expanding
+            ? [0.12, 0, 0.22, 1.02, 0.7, 1.015, 0.8, 1.015, 0.9, 1, 1, 1]
+            : [0.08, 0, 0.19, 0.62, 0.38, 0.81, 0.56, 0.99, 0.8, 1, 1, 1]
     }
 }

@@ -33,3 +33,8 @@ QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input playground/tests
 Run `qs -p playground/Notifications.qml` to compare sample Telegram and Codex banners.
 Hover or Tab into the banner to expand it. Click or drag up to hide the sample.
 Replay restores it. Escape exits the preview.
+
+Run `/usr/lib/qt6/bin/qml playground/NotchMotion.qml` for the isolated media motion study.
+Click or press Space to reverse both transitions. Escape collapses them.
+A approximates the current geometry and crossfade at 300 ms. B keeps one cover and
+drives layout from a spring. The controls are illustrations. No player is connected.
