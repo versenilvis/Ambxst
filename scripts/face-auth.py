@@ -103,8 +103,8 @@ def enroll(device, graphical):
     sys.exit(error)
 
 
-def preview(device):
-    """Stream mirrored color frames to Settings. Never load or compute face embeddings."""
+def preview(device, *, wait_only=False):
+    """Stream Settings previews or wait locally for a face without emitting images."""
     import base64
     import time
     import cv2
@@ -127,23 +127,33 @@ def preview(device):
     detect = (dlib.cnn_face_detection_model_v1("/usr/share/dlib-data/mmod_human_face_detector.dat")
               if cnn else dlib.get_frontal_face_detector())
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    if wait_only:
+        # Keep the camera queue short while sampling at a low rate.
+        config.set("video", "device_fps", "5")
     capture = VideoCapture(config)
     try:
         start = time.monotonic()
         next_frame = start
         index = 0
-        while time.monotonic() - start < 60:
+        while wait_only or time.monotonic() - start < 60:
             frame, _ = capture.read_frame()
             index += 1
             now = time.monotonic()
             if now < next_frame:
                 continue
+            if wait_only and 0 < max_height < frame.shape[0]:
+                ratio = max_height / frame.shape[0]
+                frame = cv2.resize(frame, None, fx=ratio, fy=ratio, interpolation=cv2.INTER_AREA)
             # Howdy detects on grayscale, but the preview keeps the original colors.
             frame = rotate_frame(frame, rotate, index)
             gray = clahe.apply(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
             dark = 100 * (gray < 32).mean()
-            next_frame = now + 0.16
+            next_frame = now + (0.3 if wait_only else 0.16)
             faces = [] if dark > threshold or dark == 100 else detect(gray, 1)
+            if wait_only:
+                if len(faces) == 1:
+                    return
+                continue
             state = ("black" if dark == 100 else "dark" if dark > threshold else
                      "multiple" if len(faces) > 1 else "found" if faces else "missing")
             # Howdy enrolls at full resolution but searches a resized frame at unlock.
@@ -278,6 +288,8 @@ def main(action):
         enroll(info["device"], action == "enroll-ui")
     elif not info["ready"]:
         sys.exit("Enroll and test a face first.")
+    elif action == "wait-face" and info["lock"]:
+        preview(info["device"], wait_only=True)
     elif action == "lock-on":
         FLAG.parent.mkdir(parents=True, exist_ok=True)
         FLAG.touch(mode=0o600)

@@ -93,7 +93,10 @@ class PreviewTest(unittest.TestCase):
     def test_angle_must_be_detectable_at_unlock_resolution(self):
         self.check_preview(True)
 
-    def check_preview(self, check_angle):
+    def test_wait_ignores_empty_and_multiple_faces_without_streaming(self):
+        self.check_preview(False, wait_only=True)
+
+    def check_preview(self, check_angle, wait_only=False):
         try:
             import cv2
             import dlib
@@ -113,11 +116,23 @@ class PreviewTest(unittest.TestCase):
         config.read = Mock(return_value=[])
         box = dlib.rectangle(10, 20, 40, 55)
         detect = Mock(side_effect=[[box], [] if check_angle else [box]])
+        if wait_only:
+            capture.read_frame.side_effect = [(color, None)] * 3
+            detect.side_effect = [[], [box, box], [box]]
         with (patch.dict(sys.modules, modules), patch.object(sys, "path", sys.path.copy()),
               patch.object(dlib, "get_frontal_face_detector", return_value=detect),
               patch.object(face.configparser, "ConfigParser", return_value=config),
-              patch("builtins.print") as output, self.assertRaises(StopIteration)):
-            face.preview("/dev/fake")
+              patch("builtins.print") as output):
+            if wait_only:
+                with patch("time.monotonic", side_effect=[0, 1, 65, 66]):
+                    face.preview("/dev/fake", wait_only=True)
+                self.assertEqual(detect.call_count, 3)
+                self.assertEqual(detect.call_args.args[0].shape[0], 80)
+                capture.release.assert_called_once()
+                output.assert_not_called()
+                return
+            with self.assertRaises(StopIteration):
+                face.preview("/dev/fake")
         capture.release.assert_called_once()
         output.assert_called_once()
         state, data = output.call_args.args

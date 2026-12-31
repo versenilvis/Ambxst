@@ -34,6 +34,10 @@ Item {
         failed = false;
         if (pam.active)
             pam.abort();
+        if (presence.running) {
+            presence.cancelling = true;
+            presence.running = false;
+        }
         face.cancel();
     }
 
@@ -70,9 +74,8 @@ Item {
         method = next;
         pending = true;
         if (next === "face") {
-            face.scan();
-            if (!face.pending)
-                finish("face", false);
+            if (!presence.cancelling)
+                presence.running = true;
         } else if (pam.active || !pam.start()) {
             finish("fingerprint", false);
         }
@@ -99,6 +102,27 @@ Item {
             fingerprintChecked = false;
             faceChecked = false;
             probe.running = false;
+        }
+    }
+
+    // Presence only starts Howdy. Only PAM may report a match.
+    Process {
+        id: presence
+        property bool cancelling: false
+        command: ["/usr/bin/python3", "-I", face.script, "wait-face"]
+        onExited: code => {
+            const cancelled = cancelling;
+            cancelling = false;
+            if (root.blocked || !root.pending || root.method !== "face")
+                return;
+            if (cancelled) {
+                running = true;
+                return;
+            }
+            if (code === 0)
+                face.scan();
+            if (!face.pending)
+                root.finish("face", false);
         }
     }
 
