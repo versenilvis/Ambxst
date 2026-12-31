@@ -193,3 +193,11 @@ function matchesFilter(item, filter, query) {
     if (filter === "Image" && !(item.isImage || (item.isFile && isImageFile(preview)))) return false;
     return !query || (preview + " " + (item.alias || "")).toLowerCase().includes(query);
 }
+
+function replaceHistory(view, entries) {
+    view.model.clear();
+    // Flush removals before inserting rows so ListView drops its old scroll origin.
+    view.forceLayout();
+    for (const entry of entries)
+        view.model.append({itemId: entry.id, itemData: entry});
+}

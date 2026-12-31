@@ -536,13 +536,8 @@ Item {
             }
         }
 
-        itemsModel.clear();
-        for (var k = 0; k < newItems.length; k++) {
-            itemsModel.append({
-                itemId: newItems[k].id,
-                itemData: newItems[k]
-            });
-        }
+        const previousIndex = selectedIndex;
+        ClipboardUtils.replaceHistory(resultsList, newItems);
 
         if (newItems.length === 0) {
             selectedIndex = -1;
@@ -579,15 +574,7 @@ Item {
             pendingItemIdToSelect = "";
         }
 
-        // maintain current selection index within bounds
-        if (selectedIndex >= 0 && selectedIndex < newItems.length) {
-            if (resultsList)
-                resultsList.currentIndex = selectedIndex;
-        } else {
-            selectedIndex = 0;
-            if (resultsList)
-                resultsList.currentIndex = 0;
-        }
+        selectedIndex = previousIndex >= 0 && previousIndex < newItems.length ? previousIndex : 0;
     }
 
     function onDownPressed() {
@@ -1073,11 +1060,11 @@ Item {
                             }
                         }
 
-                        Rectangle {
+                        StyledRect {
                             anchors.fill: parent
-                            color: root.deleteMode ? Colors.error
-                                : root.aliasMode ? Colors.secondary : Qt.alpha(UI.Design.accent, 0.18)
-                            radius: UI.Design.rowRadius
+                            variant: root.deleteMode ? "error" : root.aliasMode ? "secondary"
+                                : root.expandedItemIndex === root.selectedIndex ? "pane" : "primary"
+                            radius: Styling.radius(4)
                         }
                     }
 
@@ -1116,6 +1103,7 @@ Item {
 
                         property bool isInDeleteMode: root.deleteMode && modelData.id === root.itemToDelete
                         property bool isInAliasMode: root.aliasMode && modelData.id === root.itemToAlias
+                        readonly property bool isSelected: root.selectedIndex === index
                         property bool isExpanded: index === root.expandedItemIndex
                         property bool isDraggingForReorder: false
                         property color textColor: {
@@ -1123,6 +1111,10 @@ Item {
                                 return Styling.srItem("error");
                             } else if (isInAliasMode) {
                                 return Colors.overSecondary;
+                            } else if (isExpanded) {
+                                return Styling.srItem("pane");
+                            } else if (isSelected) {
+                                return Styling.srItem("primary");
                             } else {
                                 return Colors.overSurface;
                             }
@@ -1974,6 +1966,8 @@ Item {
                                             return "oversecondary";
                                         } else if (isExpanded) {
                                             return "primary";
+                                        } else if (isSelected) {
+                                            return "overprimary";
                                         } else {
                                             return "common";
                                         }
@@ -2254,8 +2248,12 @@ Item {
                                     color: {
                                         if (isInDeleteMode) {
                                             return Colors.overError;
+                                        } else if (isInAliasMode) {
+                                            return Colors.overSecondary;
                                         } else if (isExpanded) {
                                             return Colors.overBackground;
+                                        } else if (isSelected) {
+                                            return Styling.srItem("primary");
                                         } else {
                                             return Colors.outline;
                                         }
