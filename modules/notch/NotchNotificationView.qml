@@ -4,18 +4,17 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
 import Quickshell.Services.Notifications
+import qs.modules.design as UI
 import qs.modules.theme
 import qs.modules.services
 import qs.modules.globals
 import qs.modules.components
-import qs.modules.notifications
 import qs.config
-import "../notifications/notification_utils.js" as NotificationUtils
 
 Item {
     id: root
 
-    implicitWidth: hovered ? 420 : 320
+    implicitWidth: hovered && currentNotification?.completionAgent === "Codex" ? 420 : 320
     implicitHeight: mainColumn.implicitHeight
 
     Behavior on implicitWidth {
@@ -31,7 +30,7 @@ Item {
         return (Notifications.popupList.length > currentIndex && currentIndex >= 0) ? Notifications.popupList[currentIndex] : (Notifications.popupList.length > 0 ? Notifications.popupList[0] : null);
     }
     function componentFor(message) {
-        return message?.completionAgent ? agentComponent : notificationComponent;
+        return message?.completionAgent === "Codex" ? agentComponent : notificationComponent;
     }
 
     property bool notchHovered: false
@@ -59,38 +58,47 @@ Item {
         }
     }
 
-    // MouseArea para scroll y middle-click
-    MouseArea {
-        id: mouseArea
+    UI.BannerGesture {
+        id: gesture
         anchors.fill: parent
-        hoverEnabled: false
-        acceptedButtons: Qt.MiddleButton
-        propagateComposedEvents: true
-        z: 50
-
-        // Navegación con rueda del ratón cuando hay múltiples notificaciones
-        onWheel: wheel => {
-            if (Notifications.popupList.length > 1) {
-                if (wheel.angleDelta.y > 0) {
-                    // Scroll hacia arriba - ir a la notificación anterior
-                    navigateToPrevious();
-                } else {
-                    // Scroll hacia abajo - ir a la siguiente notificación
-                    navigateToNext();
-                }
-            }
+        anchors.leftMargin: -16
+        anchors.rightMargin: -16
+        anchors.topMargin: -12
+        anchors.bottomMargin: -12
+        z: 45
+        readonly property var message: notificationStack.currentItem?.notification
+        visible: !!message && message.completionAgent !== "Codex"
+        messageId: message?.id ?? -1
+        label: qsTr("Open %1").arg(message?.summary ?? "")
+        onOpened: {
+            if (!Notifications.openBanner(message))
+                GlobalStates.toggleNotifications();
         }
+        onDismissed: Notifications.hideBanner(message)
+    }
 
-        // Middle-click para descartar notificación
-        onPressed: mouse => {
-            if (mouse.button === Qt.MiddleButton && currentNotification) {
-                if (Notifications.popupList.length > 1) {
-                    root.isNavigating = true;
-                    navigationHoverTimer.restart();
-                }
-                Notifications.discardNotification(currentNotification.id);
+    // Observe navigation without overriding the cursor of the clickable banner.
+    WheelHandler {
+        target: null
+        enabled: Notifications.popupList.length > 1
+        onWheel: event => {
+            if (event.angleDelta.y > 0)
+                root.navigateToPrevious();
+            else if (event.angleDelta.y < 0)
+                root.navigateToNext();
+        }
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.MiddleButton
+        onTapped: {
+            if (!root.currentNotification)
+                return;
+            if (Notifications.popupList.length > 1) {
+                root.isNavigating = true;
+                navigationHoverTimer.restart();
             }
-            mouse.accepted = false;
+            Notifications.discardNotification(root.currentNotification.id);
         }
     }
 
@@ -167,6 +175,7 @@ Item {
 
     Column {
         id: mainColumn
+        transform: Translate { y: -gesture.lift }
         anchors.fill: parent
         spacing: 0
 
@@ -376,381 +385,14 @@ Item {
                     }
                 }
 
-                // Componente de notificación reutilizable
                 Component {
                     id: notificationComponent
 
-                    Item {
+                    NotchMessage {
                         width: notificationStack.width
-                        implicitHeight: notificationContent.implicitHeight
                         height: implicitHeight
-
-                        property var notification
-
-                        Column {
-                            id: notificationContent
-                            width: parent.width
-                            spacing: hovered ? 8 : 0
-
-                            Behavior on spacing {
-                                enabled: Config.animDuration > 0
-                                NumberAnimation {
-                                    duration: Config.animDuration
-                                    easing.type: Easing.OutBack
-                                    easing.overshoot: 1.2
-                                }
-                            }
-
-                            // Contenido principal de la notificación
-                            Item {
-                                width: parent.width
-                                property int criticalMargins: hovered && notification && notification.urgency == NotificationUrgency.Critical ? 16 : 0
-                                implicitHeight: mainContentRow.implicitHeight + (criticalMargins * 2)
-                                height: implicitHeight
-
-                                Behavior on criticalMargins {
-                                    enabled: Config.animDuration > 0
-                                    NumberAnimation {
-                                        duration: Config.animDuration
-                                        easing.type: Easing.OutQuart
-                                    }
-                                }
-
-                                DiagonalStripePattern {
-                                    id: notchStripeContainer
-                                    anchors.fill: parent
-                                    visible: notification && notification.urgency == NotificationUrgency.Critical
-                                    radius: Styling.radius(4)
-                                    animationRunning: visible
-                                }
-
-                                RowLayout {
-                                    id: mainContentRow
-                                    anchors.fill: parent
-                                    anchors.topMargin: parent.criticalMargins
-                                    anchors.bottomMargin: parent.criticalMargins
-                                    anchors.leftMargin: parent.criticalMargins > 0 ? 8 : 0
-                                    anchors.rightMargin: parent.criticalMargins > 0 ? 8 : 0
-                                    implicitHeight: Math.max(hovered ? 48 : 32, textContainer.implicitHeight)
-                                    spacing: 8
-
-                                    // Contenido principal
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Layout.alignment: Qt.AlignVCenter
-                                        spacing: 8
-
-                                        // App icon
-                                        NotificationAppIcon {
-                                            id: appIcon
-                                            property int iconSize: hovered ? 48 : 32
-                                            Layout.preferredWidth: iconSize
-                                            Layout.preferredHeight: iconSize
-                                            Layout.alignment: hovered ? Qt.AlignTop : Qt.AlignVCenter
-                                            size: iconSize
-                                            radius: Styling.radius(4)
-                                            appIcon: notification ? notification.appIcon : ""
-                                            image: notification ? notification.image : ""
-                                            summary: notification ? notification.summary : ""
-                                            urgency: notification ? notification.urgency : NotificationUrgency.Normal
-
-                                            Behavior on iconSize {
-                                                enabled: Config.animDuration > 0
-                                                NumberAnimation {
-                                                    duration: Config.animDuration
-                                                    easing.type: Easing.OutQuart
-                                                }
-                                            }
-                                        }
-
-                                        // Textos de la notificación
-                                        Item {
-                                            id: textContainer
-                                            Layout.fillWidth: true
-                                            implicitHeight: hovered ? textColumnExpanded.implicitHeight : textRowCollapsed.implicitHeight
-                                            height: implicitHeight
-
-                                            Column {
-                                                id: textColumnExpanded
-                                                width: parent.width
-                                                spacing: 4
-                                                visible: hovered
-
-                                                // Fila del summary, app name y timestamp
-                                                RowLayout {
-                                                    width: parent.width
-                                                    spacing: 4
-
-                                                    // Contenedor izquierdo para summary y app name
-                                                    Row {
-                                                        id: leftTextsContainer
-                                                        Layout.fillWidth: true
-                                                        Layout.minimumWidth: 0
-                                                        spacing: 4
-
-                                                        Text {
-                                                            id: summaryText
-                                                            property real combinedImplicitWidth: implicitWidth + (appNameText.visible ? appNameText.implicitWidth + parent.spacing : 0)
-                                                            width: {
-                                                                if (combinedImplicitWidth <= leftTextsContainer.width) {
-                                                                    return implicitWidth;
-                                                                }
-                                                                return leftTextsContainer.width - (appNameText.visible ? appNameText.width + parent.spacing : 0);
-                                                            }
-                                                            text: notification ? notification.summary : ""
-                                                            font.family: Config.theme.font
-                                                            font.pixelSize: Config.theme.fontSize
-                                                            font.weight: Font.Bold
-                                                            font.underline: notification && notification.urgency == NotificationUrgency.Critical && hovered
-                                                            color: notification && notification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Styling.srItem("overprimary")
-                                                            elide: Text.ElideRight
-                                                            maximumLineCount: 1
-                                                            wrapMode: Text.NoWrap
-                                                            verticalAlignment: Text.AlignVCenter
-                                                        }
-
-                                                        Text {
-                                                            id: appNameText
-                                                            property real availableWidth: leftTextsContainer.width - summaryText.implicitWidth - (visible ? parent.spacing : 0)
-                                                            width: {
-                                                                if (summaryText.combinedImplicitWidth <= leftTextsContainer.width) {
-                                                                    return implicitWidth;
-                                                                }
-                                                                return Math.min(implicitWidth, Math.max(60, availableWidth, leftTextsContainer.width * 0.3));
-                                                            }
-                                                            text: notification ? "• " + notification.appName : ""
-                                                            font.family: Config.theme.font
-                                                            font.pixelSize: Config.theme.fontSize
-                                                            font.weight: Font.Bold
-                                                            color: notification && notification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Colors.outline
-                                                            elide: Text.ElideRight
-                                                            maximumLineCount: 1
-                                                            wrapMode: Text.NoWrap
-                                                            verticalAlignment: Text.AlignVCenter
-                                                            visible: text !== ""
-                                                        }
-                                                    }
-
-                                                    // Timestamp a la derecha
-                                                    Text {
-                                                        id: timestampText
-                                                        // Usar timestampUpdateCounter para forzar re-evaluación cada minuto
-                                                        text: notification ? (root.timestampUpdateCounter, NotificationUtils.getFriendlyNotifTimeString(notification.time)) : ""
-                                                        font.family: Config.theme.font
-                                                        font.pixelSize: Config.theme.fontSize
-                                                        font.weight: Font.Bold
-                                                        color: notification && notification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Colors.outline
-                                                        verticalAlignment: Text.AlignVCenter
-                                                        visible: text !== ""
-                                                    }
-                                                }
-
-                                                Text {
-                                                    width: parent.width
-                                                    text: notification ? NotificationUtils.processNotificationBody(notification.body, notification.appName) : ""
-                                                    font.family: Config.theme.font
-                                                    font.pixelSize: Config.theme.fontSize
-                                                    font.weight: notification && notification.urgency == NotificationUrgency.Critical ? Font.Bold : Font.Normal
-                                                    color: notification && notification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Colors.overBackground
-                                                    wrapMode: Text.Wrap
-                                                    maximumLineCount: 3
-                                                    elide: Text.ElideRight
-                                                    visible: text !== ""
-                                                }
-                                            }
-
-                                            ColumnLayout {
-                                                id: textRowCollapsed
-                                                width: parent.width
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                spacing: 1
-                                                visible: !hovered
-
-                                                Text {
-                                                    id: summaryCollapsed
-                                                    text: notification ? notification.summary : ""
-                                                    font.family: Config.theme.font
-                                                    font.pixelSize: Config.theme.fontSize + 1
-                                                    font.weight: Font.Bold
-                                                    color: notification && notification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Styling.srItem("overprimary")
-                                                    elide: Text.ElideRight
-                                                    maximumLineCount: 1
-                                                    Layout.fillWidth: true
-                                                    verticalAlignment: Text.AlignVCenter
-                                                }
-
-                                                Text {
-                                                    id: bodyCollapsed
-                                                    text: notification ? NotificationUtils.processNotificationBody(notification.body || "", notification.appName).replace(/\n/g, ' ') : ""
-                                                    font.family: Config.theme.font
-                                                    font.pixelSize: Config.theme.fontSize
-                                                    font.weight: notification && notification.urgency == NotificationUrgency.Critical ? Font.Bold : Font.Normal
-                                                    color: notification && notification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Colors.outline
-                                                    elide: Text.ElideRight
-                                                    maximumLineCount: 1
-                                                    Layout.fillWidth: true
-                                                    verticalAlignment: Text.AlignVCenter
-                                                    visible: text.length > 0
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Botón de descartar
-                                    Item {
-                                        property int buttonSize: hovered ? 24 : 0
-                                        Layout.preferredWidth: buttonSize
-                                        Layout.preferredHeight: buttonSize
-                                        Layout.alignment: Qt.AlignTop
-                                        z: 200
-
-                                        Behavior on buttonSize {
-                                            enabled: Config.animDuration > 0
-                                            NumberAnimation {
-                                                duration: Config.animDuration
-                                                easing.type: Easing.OutQuart
-                                            }
-                                        }
-
-                                        Loader {
-                                            anchors.fill: parent
-                                            active: hovered
-
-                                            sourceComponent: Button {
-                                                id: dismissButton
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                z: 200
-
-                                                background: Item {
-                                                    id: notchDismissBg
-                                                    property color iconColor: notification && notification.urgency == NotificationUrgency.Critical ? Colors.shadow : (dismissButton.pressed ? Colors.overError : Colors.error)
-
-                                                    Rectangle {
-                                                        anchors.fill: parent
-                                                        visible: notification && notification.urgency == NotificationUrgency.Critical
-                                                        color: parent.parent.hovered ? Qt.lighter(Colors.criticalRed, 1.3) : Colors.criticalRed
-                                                        radius: Styling.radius(4)
-
-                                                        Behavior on color {
-                                                            enabled: Config.animDuration > 0
-                                                            ColorAnimation {
-                                                                duration: Config.animDuration
-                                                            }
-                                                        }
-                                                    }
-
-                                                    StyledRect {
-                                                        id: notchDismissStyled
-                                                        anchors.fill: parent
-                                                        visible: !(notification && notification.urgency == NotificationUrgency.Critical)
-                                                        variant: parent.parent.pressed ? "error" : (parent.parent.hovered ? "focus" : "common")
-                                                        radius: Styling.radius(4)
-                                                    }
-                                                }
-
-                                                contentItem: Text {
-                                                    text: Icons.cancel
-                                                    textFormat: Text.RichText
-                                                    font.family: Icons.font
-                                                    font.pixelSize: 16
-                                                    color: notchDismissBg.iconColor
-                                                    horizontalAlignment: Text.AlignHCenter
-                                                    verticalAlignment: Text.AlignVCenter
-                                                }
-
-                                                onClicked: {
-                                                    if (notification) {
-                                                        Notifications.discardNotification(notification.id);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            MailActions {
-                                id: mailActions
-                                width: parent.width
-                                message: notification
-                            }
-
-                            // Botones de acción (solo visible con hover)
-                            Item {
-                                id: actionButtonsRow
-                                width: parent.width
-                                readonly property var actions: !notification || notification.isCached ? []
-                                    : notification.actions.filter(a => !mailActions.openMail || a.identifier !== "default")
-                                implicitHeight: hovered && actions.length > 0 ? 32 : 0
-                                height: implicitHeight
-                                visible: implicitHeight > 0
-                                clip: true
-                                z: 200
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    spacing: 4
-
-                                    Repeater {
-                                        model: actionButtonsRow.actions
-
-                                        Button {
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 32
-                                            z: 200
-
-                                            text: mailActions.mail && modelData.identifier === "default"
-                                                ? qsTr("Open email") : modelData.text
-                                            font.family: Config.theme.font
-                                            font.pixelSize: Config.theme.fontSize
-                                            font.weight: Font.Bold
-                                            hoverEnabled: true
-
-                                            background: Item {
-                                                id: notchActionBg
-                                                property color textColor: notification && notification.urgency == NotificationUrgency.Critical ? Colors.shadow : notchActionStyled.item
-
-                                                Rectangle {
-                                                    anchors.fill: parent
-                                                    visible: notification && notification.urgency == NotificationUrgency.Critical
-                                                    color: parent.parent.hovered ? Qt.lighter(Colors.criticalRed, 1.3) : Colors.criticalRed
-                                                    radius: Styling.radius(4)
-
-                                                    Behavior on color {
-                                                        enabled: Config.animDuration > 0
-                                                        ColorAnimation {
-                                                            duration: Config.animDuration
-                                                        }
-                                                    }
-                                                }
-
-                                                StyledRect {
-                                                    id: notchActionStyled
-                                                    anchors.fill: parent
-                                                    visible: !(notification && notification.urgency == NotificationUrgency.Critical)
-                                                    variant: parent.parent.pressed ? "primary" : (parent.parent.hovered ? "focus" : "common")
-                                                    radius: Styling.radius(4)
-                                                }
-                                            }
-
-                                            contentItem: Text {
-                                                text: parent.text
-                                                font: parent.font
-                                                color: notchActionBg.textColor
-                                                horizontalAlignment: Text.AlignHCenter
-                                                verticalAlignment: Text.AlignVCenter
-                                                elide: Text.ElideRight
-                                            }
-
-                                            onClicked: {
-                                                Notifications.attemptInvokeAction(notification.id, modelData.identifier);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        expanded: root.hovered
+                        timeRevision: root.timestampUpdateCounter
                     }
                 }
             }

@@ -18,8 +18,10 @@ Item {
     property var stackView: stackViewInternal
     property bool isHovered: false
 
-    function dismissImmediately() {
-        // Escape can interrupt a push before the default view has finished fading out.
+    // Release the old panel immediately, but animate the silhouette from its current size.
+    property bool closingPanel: false
+
+    function dismissPanel() {
         if (stackViewInternal.depth <= 1) return;
         stackViewInternal.pop(null, StackView.Immediate);
         blurTransitionAnimation.stop();
@@ -49,11 +51,13 @@ Item {
 
     // DefaultView animates hover sizing itself; the background must follow it frame for frame.
     NotchResize on implicitWidth {
-        enabled: (screenNotchOpen || stackViewInternal.busy) && Config.animDuration > 0
+        closing: notchContainer.closingPanel
+        enabled: (closing || notchContainer.screenNotchOpen || stackViewInternal.busy) && Config.animDuration > 0
     }
 
     NotchResize on implicitHeight {
-        enabled: (screenNotchOpen || stackViewInternal.busy) && Config.animDuration > 0
+        closing: notchContainer.closingPanel
+        enabled: (closing || notchContainer.screenNotchOpen || stackViewInternal.busy) && Config.animDuration > 0
     }
 
     // Only the silhouette casts a shadow. Keep animated text and artwork

@@ -15,7 +15,8 @@ Item {
     // Layout constants
     readonly property int notificationPadding: 16
     readonly property int notificationPaddingBottom: 12
-    readonly property int notificationPaddingTop: notificationView.currentNotification?.completionAgent ? 8 : 12
+    readonly property bool codexBanner: notificationView.currentNotification?.completionAgent === "Codex"
+    readonly property int notificationPaddingTop: codexBanner ? 8 : 12
 
     // State
     required property bool showActivities
@@ -88,7 +89,8 @@ Item {
         ? banner.implicitHeight : notchEvents.active
         ? notchEvents.implicitHeight
         : agentActive ? codexView.implicitHeight : notchMedia.implicitHeight
-    readonly property real notificationMinWidth: expandedState ? 450 : 380
+    // Widening a wrapped message can move its bottom edge above a stationary pointer.
+    readonly property real notificationMinWidth: expandedState && codexBanner ? 450 : 380
     readonly property real notificationContainerHeight: notificationView.implicitHeight + notificationPaddingTop + notificationPaddingBottom
 
     implicitWidth: Math.round((notchContainer.notificationExpanded && hasActiveNotifications)

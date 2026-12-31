@@ -10,3 +10,4 @@ SearchField 1.0 SearchField.qml
 Surface 1.0 Surface.qml
 MenuWheel 1.0 MenuWheel.qml
 LevelSlider 1.0 LevelSlider.qml
+BannerGesture 1.0 BannerGesture.qml

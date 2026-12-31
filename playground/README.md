@@ -29,3 +29,7 @@ Run the interaction tests with Qt 6 on Arch Linux:
 ```sh
 QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input playground/tests
 ```
+
+Run `qs -p playground/Notifications.qml` to compare sample Telegram and Codex banners.
+Hover or Tab into the banner to expand it. Click or drag up to hide the sample.
+Replay restores it. Escape exits the preview.

@@ -31,9 +31,15 @@ PanelWindow {
     readonly property real contentHeight: notchRegionContainer.height + 32
     readonly property bool largePanel: isDashboardOpen || isPowermenuOpen || isToolsOpen
     readonly property bool compact: contentWidth <= compactWidth - 64 && contentHeight <= compactHeight
-    implicitWidth: largePanel || contentWidth > previewWidth - 64
+    readonly property bool largeSurface: largePanel || (collapse.running && collapse.holdLarge)
+    Timer {
+        id: collapse
+        property bool holdLarge: false
+        interval: Config.animDuration
+    }
+    implicitWidth: largeSurface || contentWidth > previewWidth - 64
         ? Screen.width : Math.min(Screen.width, compact ? compactWidth : previewWidth)
-    implicitHeight: largePanel || contentHeight > previewHeight
+    implicitHeight: largeSurface || contentHeight > previewHeight
         ? Screen.height : Math.min(Screen.height, compact ? compactHeight : previewHeight)
 
     readonly property bool unmapForFullscreen: activeWindowFullscreen && !screenNotchOpen && !hasAlert
@@ -54,8 +60,12 @@ PanelWindow {
 
     function dismissWithEscape() {
         if (!screenNotchOpen) return;
+        if (Config.animDuration > 0) {
+            collapse.holdLarge = largePanel;
+            collapse.restart();
+        }
         Visibilities.setActiveModule("");
-        notchContainer.dismissImmediately();
+        notchContainer.dismissPanel();
     }
 
     // Get this screen's visibility state
@@ -71,7 +81,11 @@ PanelWindow {
         : isPowermenuOpen ? powermenuView : isToolsOpen ? toolsMenuView
         : screenVisibilities?.pomodoro ? pomodoroView : null
 
-    onTargetViewChanged: Qt.callLater(syncStack)
+    onTargetViewChanged: {
+        if (targetView)
+            collapse.stop();
+        Qt.callLater(syncStack);
+    }
 
     function syncStack() {
         const stack = notchContainer.stackView;
@@ -368,6 +382,7 @@ PanelWindow {
             // Center notch
             Notch {
                 id: notchContainer
+                closingPanel: collapse.running
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: parent.top
 
@@ -403,7 +418,8 @@ PanelWindow {
             anchors.top: notchAnimationContainer.bottom
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.topMargin: 4
-            width: Math.round(popupHovered ? 420 + 48 : 320 + 48)
+            width: popupHovered && notificationPopupLoader.item?.currentNotification?.completionAgent === "Codex"
+                ? 420 + 48 : 320 + 48
             height: shouldShowNotificationPopup ? ((notificationPopupLoader.item ? notificationPopupLoader.item.implicitHeight : 0) + 32) : 0
             clip: false
             visible: height > 0

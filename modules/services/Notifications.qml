@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Services.Notifications
+import Quickshell.Wayland
 import "../notifications" as Notif
 
 Singleton {
@@ -164,6 +165,7 @@ Singleton {
                     })) : [],
             "appIcon": notification.appIcon || "",
             "appName": notification.appName || "",
+            "desktopEntry": notification.desktopEntry || "",
             "completionAgent": root.completionAgent(notification),
             "body": notification.body || "",
             "image": notification.image || "",
@@ -516,6 +518,32 @@ Singleton {
                 timer.resume();
             }
         });
+    }
+
+    function hideBanner(message) {
+        if (!message?.popup)
+            return;
+        destroyTimer(message.id);
+        message.popup = false;
+        triggerListChange();
+    }
+
+    function openBanner(message) {
+        if (!message?.popup)
+            return false;
+        if (attemptInvokeAction(message.id, "default"))
+            return true;
+
+        // A custom action such as Reply is never a substitute for opening the app.
+        const target = message.completionAgent === "Antigravity" ? "antigravity-ide"
+            : message.desktopEntry || message.appName;
+        const window = ToplevelManager.toplevels.values.find(
+            item => TaskbarApps.isSameApp(item.appId, target));
+        hideBanner(message);
+        if (!window)
+            return false;
+        window.activate();
+        return true;
     }
 
     function hideAllPopups() {
