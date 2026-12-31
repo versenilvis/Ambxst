@@ -3,7 +3,7 @@ import qs.modules.components
 import qs.modules.services
 import qs.config
 
-Item {
+FocusScope {
     implicitWidth: powerMenu.implicitWidth
     implicitHeight: powerMenu.implicitHeight
 
@@ -26,26 +26,10 @@ Item {
     PowerMenu {
         id: powerMenu
         anchors.fill: parent
-        
+        focus: true
+
         onItemSelected: {
             Visibilities.setActiveModule("")
-        }
-    }
-    
-    // Forzar foco cuando aparece la vista en el StackView
-    onVisibleChanged: {
-        if (visible) {
-            Qt.callLater(() => {
-                powerMenu.forceActiveFocus();
-            });
-        }
-    }
-    
-    Component.onCompleted: {
-        if (visible) {
-            Qt.callLater(() => {
-                powerMenu.forceActiveFocus();
-            });
         }
     }
 }

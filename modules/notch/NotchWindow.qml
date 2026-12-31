@@ -80,8 +80,15 @@ PanelWindow {
             if (stack.currentItem === targetView) return;
             if (stack.depth > 1) stack.replace(targetView);
             else stack.push(targetView);
+            const openedView = targetView;
+            // Route arrows to the action grid as soon as the menu starts opening.
+            if (openedView === powermenuView) {
+                powermenuView.forceActiveFocus();
+                return;
+            }
             Qt.callLater(() => {
-                if (targetView && stack.currentItem === targetView) notchContainer.forceActiveFocus();
+                if (targetView === openedView && stack.currentItem === openedView)
+                    notchContainer.forceActiveFocus();
             });
         } else if (stack.depth > 1) {
             stack.pop();
